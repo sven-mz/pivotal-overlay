@@ -1,0 +1,58 @@
+// Installs what is missing, then runs server and client together. Arguments go to Vite, e.g. npm start -- --host
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const root = import.meta.dirname
+const windows = process.platform === 'win32'
+
+function install(name) {
+  const cwd = path.join(root, name)
+  const stamp = path.join(cwd, 'node_modules', '.installed')
+  // npm install may update the lock file, so the hash is taken again afterwards.
+  const hash = () => ['package.json', 'package-lock.json']
+    .reduce((sum, file) => sum.update(readFileSync(path.join(cwd, file))), createHash('sha256')).digest('hex')
+  if (existsSync(stamp) && readFileSync(stamp, 'utf8') === hash()) return
+  console.log(`Installing ${name} packages...`)
+  // On Windows npm is a .cmd file, which only runs in a shell.
+  const { status } = spawnSync('npm install', { cwd, stdio: 'inherit', shell: true })
+  if (status !== 0) {
+    console.error(`npm install failed in ${name}.`)
+    process.exit(1)
+  }
+  writeFileSync(stamp, hash())
+}
+
+install('server')
+install('client')
+
+const children = []
+let stopping = false
+
+function stop(code) {
+  if (stopping) return
+  stopping = true
+  process.exitCode = code
+  for (const child of children) {
+    if (child.exitCode !== null || child.signalCode !== null) continue
+    // tsx runs the server in a process of its own, which Windows would leave behind.
+    if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
+    else child.kill('SIGTERM')
+  }
+}
+
+function run(name, args, stdin) {
+  const child = spawn(process.execPath, args, { cwd: path.join(root, name), stdio: [stdin, 'inherit', 'inherit'] })
+  children.push(child)
+  child.on('exit', code => {
+    if (!stopping) console.error(`The ${name} stopped.`)
+    stop(code ?? 1)
+  })
+}
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0))
+
+run('server', ['node_modules/tsx/dist/cli.mjs', 'watch', 'src/index.ts'], 'ignore')
+// On another port the server would refuse the client, so Vite must not pick one.
+run('client', ['node_modules/vite/bin/vite.js', '--strictPort', ...process.argv.slice(2)], 'inherit')

@@ -1,0 +1,58 @@
+/* Panels above the running game or the studio camera. Everything around them stays transparent. Their colors are in one.css. */
+.sb, .pc, .moment { position: absolute; z-index: 1100; }
+:is(.sb, .pc) :is(h1, dl, dd, p) { margin: 0; padding: 0; }
+:is(.sb, .pc) :is(b, h1, strong, dd) { font-weight: 700; }
+
+/* Scoreboard, below the score */
+.sb { left: 440px; top: 152px; width: 1040px; font-size: 27px; }
+.sb h1 { margin-bottom: 6px; padding: 6px; background: var(--panel); font-size: 28px; text-align: center; }
+.sb-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sb-teams > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.sb-teams > div > :is(header, div) { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) 42px 42px 42px 66px 62px; align-items: center; padding-right: 14px; background: var(--panel); text-align: center; }
+.sb .sb-teams header { height: 36px; background: var(--raised); color: #dfe3e9; font-size: 24px; }
+.sb header span:last-child { text-align: right; }
+.sb .sb-teams > div > div { height: 68px; padding-bottom: 6px; }
+.sb .sb-teams > div > .best { background: var(--mint); }
+.sb .cp-photo { align-self: stretch; background: var(--raised); }
+.sb b { padding-left: 12px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sb strong { font-size: 36px; text-align: right; }
+.sb :is(i, .sb-teams > div > div::after) { position: absolute; left: 0; bottom: 0; height: 6px; }
+.sb i { z-index: 1; background: var(--bar, var(--side)); }
+.sb .sb-teams > div > div::after { content: ''; right: 0; background: var(--track); }
+.sb p { padding: 20px; background: var(--panel); text-align: center; }
+
+/* Player card */
+.pc { left: 50%; bottom: 32px; transform: translateX(-50%); display: grid; grid-template-columns: 200px 240px minmax(0, 1fr); width: 880px; height: 150px; border-bottom: 8px solid var(--deep-bar); background: var(--panel); }
+.pc-name { display: grid; align-content: center; min-width: 0; padding: 0 18px; background: var(--mint); color: var(--ink); }
+.pc-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-name span { font-size: 25px; line-height: 28px; }
+.pc-name h1 { line-height: 52px; }
+.pc-name p { min-height: 28px; font-size: 24px; font-weight: 500; line-height: 28px; }
+.pc dl { display: flex; padding: 0 10px; }
+.pc dl > div { flex: 1; display: grid; align-content: center; justify-items: center; gap: 6px; }
+.pc dl > .percent { flex: 1.25; }
+.pc dt { color: #dfe3e9; font-size: 24px; font-weight: 500; line-height: 26px; }
+.pc dd { font-size: 48px; line-height: 48px; }
+.pc dd small { font-size: 26px; line-height: 1px; }
+
+/* Best player of a round */
+.moment { left: 50%; bottom: 32px; transform: translateX(-50%); display: grid; grid-template-columns: 248px minmax(0, 1fr) 170px; width: 700px; height: 150px; background: var(--mint); color: var(--ink); }
+.moment::after { content: ''; position: absolute; left: 0; right: 170px; bottom: 0; height: 8px; background: var(--deep-bar); }
+.moment > div:not(.cp-photo) { display: grid; align-content: center; gap: 4px; min-width: 0; padding: 0 18px 8px; }
+.moment :is(h1, p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment h1 { line-height: 54px; }
+.moment p { font-size: 24px; line-height: 30px; }
+.moment > strong { display: grid; place-items: center; background: var(--side); font-size: 72px; line-height: 1; }
+:is(.pc, .moment) .cp-photo { height: 142px; background: linear-gradient(100deg, color-mix(in srgb, var(--side) 14%, #101114), color-mix(in srgb, var(--side) 30%, #101114)); }
+:is(.pc, .moment) .cp-photo img { object-fit: contain; object-position: center bottom; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-transition="fade"] .sb { animation: ig-unfold .4s cubic-bezier(.2, .8, .2, 1) both; }
+  .sb i { animation: ig-bar .6s cubic-bezier(.2, .8, .2, 1) calc(.2s + var(--i) * 50ms) backwards; }
+  :is(.pc, .moment) { animation: ig-rise .35s cubic-bezier(.2, .8, .2, 1) both; }
+  .moment > strong { animation: ig-reveal .42s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes ig-unfold { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+@keyframes ig-reveal { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes ig-bar { from { width: 0; } }
+@keyframes ig-rise { from { opacity: 0; translate: 0 16px; } }

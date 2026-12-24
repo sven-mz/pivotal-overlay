@@ -1,0 +1,9 @@
+{
+  "name": "Pivotal One",
+  "version": "1.0.0",
+  "settings": {
+    "ct_color": "#6daeff",
+    "t_color": "#ffac55",
+    "primary_font": "Arial, sans-serif"
+  }
+}

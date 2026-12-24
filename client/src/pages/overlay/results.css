@@ -1,0 +1,51 @@
+.results {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 48px 112px 60px;
+  background: #101114;
+  color: #f7f7f6;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-transform: uppercase;
+}
+.results header, .results footer {
+  font-size: 30px;
+  letter-spacing: 3px;
+  font-weight: 600;
+  white-space: pre;
+}
+.results header { color: #d3d5da; overflow: hidden; text-overflow: ellipsis; }
+.result-hero { margin: auto 0; }
+.results h1 {
+  font-size: 142px;
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+.result-accent { width: 360px; height: 8px; margin: 22px auto 26px; }
+.result-score {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 68px;
+  font-size: 49px;
+  font-weight: 750;
+}
+.result-score strong { font-size: 118px; line-height: 1.15; font-weight: 800; }
+.result-score div, .results th div { display: flex; align-items: center; gap: .45em; min-width: 0; }
+.result-score div:first-child { justify-content: flex-end; }
+.results img { height: 1.25em; width: 1.25em; object-fit: contain; }
+.results section { display: grid; grid-template-columns: 1fr 1fr; gap: 96px; position: relative; }
+.results section::before { content: ''; position: absolute; left: 50%; inset-block: 0; width: 1px; background: #45474d; }
+.results table { width: 100%; text-align: right; table-layout: fixed; font-size: 32px; }
+.results tr { height: 64px; border-bottom: 1px solid #393b40; }
+.results thead tr { border-bottom: 4px solid; height: 70px; }
+.results th { font-size: 28px; color: #c9cbd1; }
+.results :is(th,td):first-child { width: 58%; text-align: left; font-weight: 650; color: #f7f7f6; }
+.results td { text-transform: none; }
+.results span, .results td { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.results footer { display: flex; align-items: center; gap: 42px; margin-top: 56px; }
+.results footer::before, .results footer::after { content: ''; flex: 1; height: 1px; background: #5a5c62; }

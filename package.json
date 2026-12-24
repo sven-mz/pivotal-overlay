@@ -1,0 +1,7 @@
+{
+  "name": "pivotal-overlay",
+  "private": true,
+  "scripts": {
+    "start": "node start.mjs"
+  }
+}

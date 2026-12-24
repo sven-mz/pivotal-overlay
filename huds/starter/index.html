@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Starter HUD</title>
+  <link rel="stylesheet" href="hud.css">
+  <script type="module" src="hud.js"></script>
+</head>
+<body>
+  <!-- The page is always 1920 by 1080. PivotalOverlay scales it. -->
+  <main id="game" hidden>
+    <header id="score" data-layer="score">
+      <div class="team"><img class="logo" alt=""><div><b class="name"></b><small class="note"></small></div><strong class="points"></strong></div>
+      <div id="clock"><b></b><small></small></div>
+      <div class="team"><img class="logo" alt=""><div><b class="name"></b><small class="note"></small></div><strong class="points"></strong></div>
+    </header>
+    <p id="bomb" hidden></p>
+    <p id="clutch" hidden></p>
+    <section class="roster" data-layer="teams"></section>
+    <section class="roster" data-layer="teams"></section>
+    <section id="watched" data-layer="stats">
+      <div id="face"></div>
+      <div><b class="name"></b><small class="stats"></small></div>
+      <div><img class="gun" alt=""><small class="ammo"></small></div>
+      <strong class="health"></strong>
+    </section>
+  </main>
+
+  <main id="starting" hidden>
+    <img id="event-logo" alt="">
+    <h1></h1>
+    <h2></h2>
+    <p></p>
+  </main>
+
+  <template id="player">
+    <div class="player">
+      <i class="life"></i><span class="key"></span><b class="name"></b><img class="gun" alt="">
+      <span class="kd"></span><span class="money"></span><span class="health"></span>
+    </div>
+  </template>
+</body>
+</html>

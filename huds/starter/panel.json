@@ -1,0 +1,22 @@
+[
+  {
+    "name": "look",
+    "label": "Look",
+    "inputs": [
+      { "type": "color", "name": "panel", "label": "Panel color", "value": "#14171c" },
+      { "type": "checkbox", "name": "logos", "label": "Show team logos", "value": true },
+      {
+        "type": "select", "name": "corners", "label": "Corners",
+        "values": [{ "name": "square", "label": "Square" }, { "name": "round", "label": "Round" }]
+      }
+    ]
+  },
+  {
+    "name": "event",
+    "label": "Event",
+    "inputs": [
+      { "type": "text", "name": "headline", "label": "Headline before the match", "value": "Starting soon" },
+      { "type": "image", "name": "logo", "label": "Event logo" }
+    ]
+  }
+]

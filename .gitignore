@@ -1,0 +1,29 @@
+# Installed packages and build output
+node_modules/
+dist/
+*.log
+
+# Keys and local settings
+.env
+.env.*
+!.env.example
+*.local
+.claude/settings.local.json
+
+# The database holds live match data
+server/data/
+
+# Images you upload belong to your database
+server/images/uploads/
+
+# Real team logos and player photos, for local testing only
+server/images/hltv/
+
+# Local copies: old backups and the 4K originals of the arena pictures
+backup/
+4k/
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,13 @@
+{
+  "name": "Starter",
+  "version": "1.0.0",
+  "author": "PivotalOverlay",
+  "scenes": ["starting"],
+  "radar": { "left": 32, "top": 32, "size": 300 },
+  "killfeed": { "right": 32, "top": 32 },
+  "settings": {
+    "ct_color": "#5aa9e6",
+    "t_color": "#f2b134",
+    "primary_font": "system-ui, sans-serif"
+  }
+}

@@ -1,0 +1,251 @@
+@import "tailwindcss";
+@plugin "tailwindcss-animate";
+
+@layer base {
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Sofia Sans Variable', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  @keyframes slide-in {
+    from {
+      transform: translateX(100%);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  .animate-slide-in {
+    animation: slide-in 0.3s ease-out;
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-live: var(--live);
+  --color-live-foreground: var(--live-foreground);
+  --color-warning: var(--warning);
+  --color-ok: var(--ok);
+  --color-preview: var(--preview);
+  --color-preview-foreground: var(--preview-foreground);
+  --color-preview-muted: var(--preview-muted);
+  --color-preview-ink: var(--preview-ink);
+  --font-body: 'Sofia Sans Variable', system-ui, sans-serif;
+  --font-display: 'Sofia Sans Condensed', 'Sofia Sans Variable', sans-serif;
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-edge: var(--edge);
+  --color-field: var(--field);
+  --color-track: var(--track);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* Dark unless light is chosen below Help. Red is reserved for what is on air. */
+:root {
+  --radius: 0.5rem;
+  /* Height of buttons and fields, and of the small ones in rows. */
+  --control: 2.5rem;
+  --control-sm: 2rem;
+  --background: #0f1013;
+  --foreground: #f6f7fa;
+  --card: #1b1e24;
+  --card-foreground: #f6f7fa;
+  --popover: #23262d;
+  --popover-foreground: #f6f7fa;
+  --primary: #76e3c2;
+  --primary-foreground: #0b211b;
+  --secondary: #2c3039;
+  --secondary-foreground: #f6f7fa;
+  --muted: #2c3039;
+  --muted-foreground: #a3abb8;
+  --accent: #1d3631;
+  --accent-foreground: #a5f0d9;
+  --destructive: #ff9aa8;
+  --destructive-foreground: #2b0a10;
+  --live: #d42f48;
+  --live-foreground: #ffffff;
+  --warning: #ffc58c;
+  /* A state that works. The teal of the brand, so it is not taken for the green of the preview. */
+  --ok: #76e3c2;
+  --preview: #45e08a;
+  --preview-foreground: #06210f;
+  --preview-muted: #143a26;
+  --preview-ink: #45e08a;
+  --border: #333842;
+  /* Outline of a grey button, one step stronger than a line between rows. */
+  --edge: #3d434e;
+  --input: #596070;
+  --field: #0f1013;
+  /* Behind a row of choices. */
+  --track: #0f1013;
+  --ring: #76e3c2;
+  --sidebar: #1b1e24;
+  --sidebar-foreground: #f6f7fa;
+  --sidebar-muted: #a3abb8;
+  /* The most lightness a team color may have as text, so it stays readable. */
+  --team-light: 1;
+  --sidebar-primary: #76e3c2;
+  --sidebar-primary-foreground: #0b211b;
+  --sidebar-accent: #2c3039;
+  --sidebar-accent-foreground: #f6f7fa;
+  --sidebar-border: #333842;
+  --sidebar-ring: #76e3c2;
+}
+:root[data-theme='light'] {
+  --background: #eef0f4;
+  --foreground: #191b20;
+  --card: #ffffff;
+  --card-foreground: #191b20;
+  --popover: #ffffff;
+  --popover-foreground: #191b20;
+  --primary: #0b7358;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eaef;
+  --secondary-foreground: #191b20;
+  --muted: #e8eaef;
+  --muted-foreground: #535c69;
+  --accent: #d8f1e8;
+  --accent-foreground: #08523f;
+  --destructive: #b01f38;
+  --destructive-foreground: #ffffff;
+  --warning: #8a4700;
+  --ok: #0b7358;
+  --preview-muted: #d5f7e3;
+  --preview-ink: #0a5c30;
+  --border: #d6dae1;
+  --edge: #cdd2db;
+  --input: #858d9a;
+  --field: #ffffff;
+  --track: #e8eaef;
+  --ring: #0b7358;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #191b20;
+  --sidebar-muted: #535c69;
+  --team-light: .54;
+  --sidebar-primary: #0b7358;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8eaef;
+  --sidebar-accent-foreground: #191b20;
+  --sidebar-border: #d6dae1;
+  --sidebar-ring: #0b7358;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled), select:not(:disabled), summary, label:has(input[type='checkbox']) {
+    cursor: pointer;
+  }
+  .app {
+    color-scheme: dark;
+    accent-color: var(--primary);
+  }
+  [data-theme='light'] .app {
+    color-scheme: light;
+  }
+  .app :is(a, button, summary, input, select, textarea):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  /* The broadcast picture keeps its own defaults, whatever the admin looks like. */
+  .broadcast-overlay {
+    --radius: 0.625rem;
+    --border: #e5e7eb;
+    color: #3b413c;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .broadcast-overlay * {
+    outline-color: #6ba59380;
+  }
+}
+
+/* Keep the game visible beneath OBS browser sources. */
+body:has(.broadcast-overlay) { background: transparent; }
+
+/* An admin page is one column on the ground tone. A band is a stripe in the panel tone from edge to edge,
+   so areas are set apart without cards. */
+.page {
+  --gutter: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 100%;
+  padding: 20px var(--gutter) 24px;
+}
+@media (max-width: 640px) {
+  .page { --gutter: 16px; }
+}
+.band {
+  min-width: 0;
+  margin-inline: calc(var(--gutter) * -1);
+  padding: 24px var(--gutter);
+  border-block: 1px solid var(--border);
+  background: var(--card);
+}
+.band + .band { margin-top: -25px; }
+.page > .band:last-child,
+.page > .band:has(+ .pager) {
+  flex: 1 0 auto;
+}
+.page > .band:last-child {
+  margin-bottom: -24px;
+  border-bottom: 0;
+}
+/* The bar with the pages stays at the bottom of the window. */
+.page > .pager.band {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex: none;
+  padding-block: 12px;
+}

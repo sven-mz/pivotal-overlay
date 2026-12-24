@@ -1,0 +1,50 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+body { --panel: #14171c; --corner: 0px; color: #fff; font: 600 22px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+main { position: absolute; inset: 0; }
+small { display: block; font-size: 16px; font-weight: 500; color: #b9c0cb; }
+.name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#score { position: absolute; top: 24px; left: 50%; display: flex; width: 1000px; height: 84px; transform: translateX(-50%); background: var(--panel); border-radius: var(--corner); overflow: hidden; }
+.team { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; padding: 0 16px; border-bottom: 5px solid var(--side); }
+.team:last-child { flex-direction: row-reverse; text-align: right; }
+.team > div { flex: 1; min-width: 0; }
+.team .name { display: block; font-size: 28px; }
+.team .note { min-height: 19px; }
+.logo { width: 54px; height: 54px; object-fit: contain; }
+.points { font-size: 50px; line-height: 1; }
+#clock { display: grid; width: 160px; place-content: center; text-align: center; background: #0002; }
+#clock b { font-size: 36px; line-height: 1.1; }
+
+#bomb, #clutch { position: absolute; top: 122px; left: 50%; padding: 8px 20px; transform: translateX(-50%); background: #c8322b; border-radius: var(--corner); font-size: 26px; }
+#clutch { top: 178px; background: var(--panel); }
+
+.roster { position: absolute; bottom: 32px; left: 32px; display: grid; gap: 6px; width: 450px; }
+.roster + .roster { right: 32px; left: auto; }
+.player { position: relative; display: grid; grid-template-columns: 18px 1fr 66px 52px 62px 42px; align-items: center; gap: 8px; height: 48px; padding: 0 12px; overflow: hidden; background: var(--panel); border-radius: var(--corner); font-size: 20px; }
+.player .life { position: absolute; bottom: 0; left: 0; width: var(--health); height: 4px; background: var(--side); transition: width .2s; }
+.player .key, .player .kd { color: #b9c0cb; }
+.player .health, .player .money { text-align: right; }
+.player .money { color: #9fe0a5; font-size: 17px; }
+.player.dead { opacity: .5; }
+.player.watched { box-shadow: inset 0 0 0 2px #fff; }
+.gun { width: 100%; height: 22px; object-fit: contain; }
+/* Keeps its column, so the numbers of dead players stay in line. */
+.player .gun[hidden] { display: block !important; visibility: hidden; }
+
+#watched { position: absolute; bottom: 32px; left: 50%; display: flex; align-items: center; gap: 20px; width: 680px; height: 108px; padding: 0 24px; transform: translateX(-50%); background: var(--panel); border-radius: var(--corner); border-bottom: 5px solid var(--side); overflow: hidden; }
+#watched > div:nth-child(2) { flex: 1; min-width: 0; }
+#watched .name { display: block; font-size: 32px; }
+#watched .gun { width: 130px; height: 40px; }
+#watched .ammo { text-align: center; }
+#watched .health { font-size: 46px; }
+#face { width: 130px; height: 100%; }
+#face > * { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+#starting { display: grid; place-content: center; justify-items: center; gap: 24px; background: var(--panel); text-align: center; }
+#starting h1 { font-size: 110px; line-height: 1; }
+#starting h2 { font-size: 54px; }
+#starting p { font-size: 34px; color: #b9c0cb; }
+#event-logo { height: 220px; max-width: 900px; object-fit: contain; }
