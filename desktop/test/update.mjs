@@ -29,6 +29,8 @@ assert.notEqual(before.version, version)
 const [director] = await Promise.all([app.waitForEvent('window'), admin.click('nav a[href="/director/console"]')])
 await director.waitForURL('**/director/console')
 assert.match(admin.url(), /\/admin\//)
+await director.waitForSelector('header')
+assert.equal(await director.locator('a[title="Back to admin"]').count(), 0)
 
 /** Clicks the update entry of the menu and answers every question with the first button. */
 const click = live => app.evaluate(async ({ dialog, Menu }, live) => {

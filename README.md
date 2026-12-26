@@ -162,7 +162,7 @@ To give the built-in HUD its own version of a scene, add a default React export 
 | `npm start` | Build server and client and open the app |
 | `npm run dist` | Build the installer into `desktop/dist`, on Windows |
 
-GitHub Actions builds the installer after every change in `desktop/`. It also updates an older version with it to try that out. A tag such as `v0.2.0` puts it into a draft release. Installed apps find the update once you publish that release.
+GitHub Actions builds the installer after every change to the code. It also updates an older version with it to try that out. A tag such as `v0.2.0` puts it into a draft release. Installed apps find the update once you publish that release.
 
 ## Backups
 

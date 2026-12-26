@@ -1,12 +1,12 @@
 name: Windows app
 
-# A version tag makes a draft release. Changes to the app are built and tried out without one.
+# A version tag makes a draft release. Changes to anything in the installer are built and tried out without one.
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
     branches: ['**']
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'client/**', 'server/**', 'huds/**', '.github/workflows/desktop.yml']
 
 # A newer push replaces a build that still runs.
 concurrency:
