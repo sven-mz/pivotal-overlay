@@ -1,0 +1,52 @@
+{
+  "name": "pivotal-overlay-desktop",
+  "productName": "Pivotal Overlay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Counter-Strike 2 overlay for OBS, with an admin and a Director",
+  "author": "Pivotal Overlay",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "stage": "node stage.mjs",
+    "start": "npm run stage && electron .",
+    "dist": "npm run stage -- win32-x64 && electron-builder --win --x64 --publish never"
+  },
+  "build": {
+    "appId": "de.agileowl.pivotal-overlay",
+    "asar": true,
+    "files": [
+      "src/**",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": "dir",
+      "icon": "build/icon.png",
+      "category": "Video"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Pivotal-Overlay-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
