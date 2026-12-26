@@ -8,7 +8,7 @@ import {cardChanged,changeCard,changeRules,removes,rulesChanged,standardCard,typ
 import {StationLink} from './stationLink';
 
 /** A production place. Its OBS link and CS2 config never change, only the match on it does. */
-type Station={id:number;name:string;match_id:string|null;waiting:number;token:string;card:string|null;rules:string|null;
+export type Station={id:number;name:string;match_id:string|null;waiting:number;token:string;card:string|null;rules:string|null;
   /** Hash of the secret that the app on the PC of the station has. */
   app:string|null};
 

@@ -18,7 +18,7 @@ function add(id,status,date,ended) {
   if (ended) db.prepare('INSERT INTO results VALUES (?,?)').run(id,JSON.stringify({received:ended}));
 }
 const pick = (previous,{seen={},held=[],programs={},at=now}={}) =>
-  pickCurrent(previous,at,{seen:new Map(Object.entries(seen)),held:new Set(held),programs:new Map(Object.entries(programs))});
+  pickCurrent(previous,at,id=>({seen:seen[id],held:held.includes(id),program:programs[id]}));
 
 test('the fixed link follows the game data and does not alternate between two matches',()=>{
   assert.equal(pick(null),null);

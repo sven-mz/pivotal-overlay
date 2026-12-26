@@ -98,7 +98,7 @@ test('a recording plays in a copy of its match and leaves the real one alone',as
   const list=await (await fetch(base+'/matches')).json();
   assert.ok(!list.some(m=>m.id===id));
   assert.equal((await (await fetch(base+'/matches/'+id)).json()).team1_name,'Mouse');
-  assert.notEqual(pickCurrent(null,Date.now(),{seen:new Map([[id,Date.now()]]),held:new Set(),programs:new Map()}),id);
+  assert.notEqual(pickCurrent(null,Date.now(),match=>({seen:match===id?Date.now():undefined,held:false})),id);
   assert.equal(JSON.stringify(db.prepare("SELECT * FROM match_maps WHERE match_id='real'").all()),before);
 
   for(const bad of [{speed:3},{round:9},{round:'1'},{paused:1}])assert.equal((await call('PATCH',bad)).status,400);
