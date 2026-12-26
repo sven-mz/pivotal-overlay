@@ -1,11 +1,12 @@
 # PivotalOverlay
 
-A real-time Counter-Strike 2 overlay for OBS, with an admin and a Director to run the show. Built with Node.js, Express, SQLite, React and Tailwind CSS.
+A real-time Counter-Strike 2 overlay for OBS, with an admin and a Director to run the show. It comes as a [Windows app](#windows-app) with an installer, or [runs from the source](#run-from-the-source). Built with Electron, Node.js, Express, SQLite, React and Tailwind CSS.
 
 ![Game HUD with radar, score, kill feed, players and sponsors](docs/screenshots/hud.jpg)
 
 ## Features
 
+- Windows app that updates itself, sets up OBS, starts CS2 and turns other PCs into stations
 - Live HUD from CS2 Game State Integration: players, economy, score, bomb and rounds
 - Director with automatic scenes, also as a dock in OBS
 - Recordings of the game data, to play a match again as a demo
@@ -32,7 +33,16 @@ The teams, players and sponsors are invented.
 
 ## Windows app
 
-The installer contains everything, Node is not needed. Get it from the releases on GitHub. It is not signed yet, so Windows SmartScreen warns: choose **More info**, then **Run anyway**.
+The installer contains everything, Node is not needed. Download `Pivotal-Overlay-Setup` from the [latest release](https://github.com/sven-mz/pivotal-overlay/releases/latest). It is not signed yet, so Windows SmartScreen warns: choose **More info**, then **Run anyway**.
+
+Your first match:
+
+1. Start the app, choose **Main PC** and create a match.
+2. Open the match and press **Install config**, then **Start CS2**.
+3. Open the scene for the match in OBS and press **Add to OBS**. The app says what to do if OBS is not ready for that.
+4. Enter `exec hud_off` in the CS2 console to hide the game's own HUD. It only works in demos, on GOTV and on your own server.
+
+Good to know:
 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
 - If the server stops by accident, it starts again on its own.
@@ -40,6 +50,7 @@ The installer contains everything, Node is not needed. Get it from the releases 
 - The Director has a window of its own. While it is only closed, it goes on switching OBS.
 - **Add to OBS** on a match puts the overlay into the scene that is open in OBS. In the Director, **OBS > Connect to OBS on this PC** needs no password.
 - **Start CS2** starts the game through Steam with `-netconport`, which the fixed observer keys need. Your launch options in Steam still count.
+- Add and delete recordings in the Director while no match is live, or under **Setup > Recording**.
 - The shortcuts of the Director can work while CS2 or OBS is in front. Switch that on in the Director under **Setup > Shortcuts**.
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
@@ -47,9 +58,9 @@ The installer contains everything, Node is not needed. Get it from the releases 
 - To take over the data of a project folder, quit the app, then copy the content of `server/data`, which includes the recordings, and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
 - Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
 
-## Quick start
+## Run from the source
 
-To run it from the source instead. Tested with Node 24.
+Without the app, on Windows or Linux. Tested with Node 24.
 
 1. Run this in the project folder:
 
@@ -168,17 +179,17 @@ To give the built-in HUD its own version of a scene, add a default React export 
 | `npm start` | Build server and client and open the app |
 | `npm run dist` | Build the installer into `desktop/dist`, on Windows |
 
-GitHub Actions builds the installer after every change to the code. It also updates an older version with it to try that out. Every build gets the next number, such as 0.2.14. A tag with a new minor version, such as `v0.3.0`, makes a draft release. Without Git, create the release with its tag on the website as a pre-release, which the updater ignores, and clear that mark once the build has added the files. Then raise the version in `desktop/package.json` to it, so later builds count on from there. Installed apps find the update once you publish that release.
+GitHub Actions builds the installer after every change to the code. It also updates an older version with it to try that out. Every build gets the next number, such as 0.3.17. A tag with a new minor version, such as `v0.4.0`, makes a draft release. Without Git, create the release with its tag on the website as a pre-release, which the updater ignores, and clear that mark once the build has added the files. Then raise the version in `desktop/package.json` to it, so later builds count on from there. Installed apps find the update once you publish that release.
 
 ## Backups
 
-The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. Uploaded images in `server/images/uploads` and recordings in `server/data/recordings` are not part of it. **Help** in the app explains how to go back to a copy.
+The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. Uploaded images in `server/images/uploads` and recordings in `server/data/recordings` are not part of it. In the Windows app, all of this is in the data folder. **Help** in the app explains how to go back to a copy.
 
 ## Troubleshooting
 
 The overlay shows no error messages in OBS. Open Director to see the state of the connection, and **Help** in the app for common problems.
 
-- **Disconnected:** check that the server is running and that no other program uses port 3000.
+- **Disconnected:** check that the server or the app is running and that no other program uses port 3000.
 - **No game data:** check that the config is in the right folder and belongs to this match or its station, then restart CS2. A station waits for a new map unless you choose **Use the running game**.
 - **Nothing in OBS:** check the link and that **Clear graphics** is not active, then refresh the browser source.
 
