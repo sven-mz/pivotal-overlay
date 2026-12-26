@@ -25,7 +25,7 @@ writeFileSync(path.join(path.dirname(exe), 'resources/app-update.yml'), 'provide
 const app = await _electron.launch({ executablePath: exe })
 const first = await app.firstWindow()
 // A new PC is asked what it is for.
-const [admin] = await Promise.all([app.waitForEvent('window'), first.click('#main')])
+const [admin] = await Promise.all([app.waitForEvent('window'), first.click('button:text-is("Use as main PC")')])
 await admin.waitForSelector('text=Server online')
 const before = JSON.parse(readFileSync(state, 'utf8'))
 assert.notEqual(before.version, version)
@@ -91,18 +91,26 @@ const api = async (url, method = 'POST') => (await fetch('http://127.0.0.1:3000/
 const { id } = await api(''), { code } = await api(`/${id}/pair`)
 const other = await _electron.launch({ executablePath: exe, env: { ...process.env, PIVOTAL_FOLDER: path.join(temp, 'app'), STEAM_PATH: path.join(temp, 'steam') } })
 const page = await other.firstWindow()
-await page.click('#station')
+await page.click('button:text-is("Use as station")')
+// The main PC of this test lets nobody in, so another one answers.
+const main = createRequire(import.meta.url)('../runtime/server/dist/discovery.js').answerSearches(3999)
+await page.waitForSelector('input[type=radio][value$=":3999"]:checked')
+main.close()
+console.log('The search works')
 await page.fill('#address', '127.0.0.1')
+assert.equal(await page.locator('input[type=radio]:checked').count(), 0)
 await page.fill('#code', code)
-await page.click('#connect')
+await page.click('button:text-is("Connect")')
 await until('the station', async () => { const { app } = await api('/' + id, 'GET'); return app?.online && app.cs2 && app.restart })
 assert.ok(existsSync(path.join(cfg, 'gamestate_integration_pivotaloverlay.cfg')))
-const press = async button => {
-  await page.click(button)
-  await page.waitForSelector(button + ':enabled')
-  return page.textContent('#note')
+/** Presses a button and returns the message about it. */
+const press = async name => {
+  // Messages of an earlier try must not count.
+  await page.locator('button[aria-label=Dismiss]').evaluateAll(all => { for (const close of all) close.click() })
+  await page.click(`button:text-is("${name}")`)
+  return page.locator('div:has(> button[aria-label=Dismiss]) > p').last().textContent()
 }
-assert.match(await press('#start-cs2'), /^CS2 already runs, but without/)
+assert.match(await press('Start CS2'), /^CS2 already runs, but without/)
 game.kill()
 await until('the end of the game', async () => { const { app } = await api('/' + id, 'GET'); return app.online && !app.cs2 && !app.restart })
 console.log('The station works')
@@ -110,7 +118,7 @@ console.log('The station works')
 // A program that notes how it was called stands in for Steam.
 const called = path.join(temp, 'called.txt')
 execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -OutputType ConsoleApplication -OutputAssembly '${path.join(temp, 'steam/steam.exe')}' -TypeDefinition 'public class P { public static void Main(string[] a) { System.IO.File.WriteAllText(@"${called}", string.Join(" ", a)); } }'`])
-assert.equal(await press('#start-cs2'), 'Steam starts CS2 with console port 2020.')
+assert.equal(await press('Start CS2'), 'Steam starts CS2 with console port 2020.')
 await until('Steam', () => existsSync(called) && readFileSync(called, 'utf8') === '-applaunch 730 -netconport 2020')
 console.log('CS2 starts')
 
@@ -120,11 +128,11 @@ mkdirSync(path.join(obs, 'plugin_config/obs-websocket'), { recursive: true })
 writeFileSync(path.join(obs, 'plugin_config/obs-websocket/config.json'), JSON.stringify({ alerts_enabled: false, auth_required: true, first_load: false, server_enabled: false, server_password: 'a password', server_port: 4455 }))
 // Without this, OBS starts with its wizard.
 for (const name of ['global.ini', 'user.ini']) writeFileSync(path.join(obs, name), '[General]\nFirstRun=true\nEnableAutoUpdates=false\n')
-assert.equal(await press('#add-obs'), 'Start OBS, then try again.')
+assert.equal(await press('Add to OBS'), 'Start OBS, then try again.')
 spawn(path.join(bin, 'obs64.exe'), ['--minimize-to-tray', '--disable-shutdown-check', '--disable-updater'], { cwd: bin, stdio: 'ignore' })
 let answer
-try { await until('OBS', async () => /^The overlay is now in the OBS scene/.test(answer = await press('#add-obs')), 90) } finally { console.log(answer) }
-answer = await press('#add-obs')
+try { await until('OBS', async () => /^The overlay is now in the OBS scene/.test(answer = await press('Add to OBS')), 90) } finally { console.log(answer) }
+answer = await press('Add to OBS')
 console.log(answer)
 assert.match(answer, /^The overlay is already in the OBS scene/)
 process.exit()

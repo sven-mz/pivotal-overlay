@@ -39,7 +39,7 @@ export default function SetupPanel({desk:{match,out:{game,program},feed,disabled
         :(program.cardStation?'From '+program.cardStation+'.':'Standard limits.')+' Saving here changes this match only.'}</p>
       <p className={help}>{ruleFor(program,'playerCard').enabled?'A player who reaches the limit is shown before the economy, in auto mode. Changes count from the next buy time.':'Player card is switched off in the automation rules, so it does not appear.'}</p>
     </Fold>
-    <Fold title="Fixed observer keys"><Slots match={match} game={game} station={!!feed?.health?.station} left={!!feed?.health?.keysLeft} disabled={disabled} secret={secret}/></Fold>
+    <Fold title="Fixed observer keys"><Slots match={match} game={game} station={!!feed?.health?.station?.app} left={!!feed?.health?.keysLeft} disabled={disabled} secret={secret}/></Fold>
     <Shortcuts keys={keys}/>
     {match.id!==demoMatch&&<Fold title="Recording">{open&&<><Recording match={match.id} disabled={disabled} secret={secret}/>
       {!dock&&<RecordingPicker disabled={disabled} secret={secret}/>}</>}</Fold>}

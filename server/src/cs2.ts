@@ -1,7 +1,7 @@
 import db from './database/schema';
 import {observerKeys} from './observerKeys';
 
-export {configName,hudConfigs,gsiConfig,findCs2,safeName} from './thisPc';
+export {configName,hudConfigs,gsiConfig,findCs2,cs2Folder,safeName} from './thisPc';
 
 /* ---------- Players in the game data: coaches and spectator keys ---------- */
 

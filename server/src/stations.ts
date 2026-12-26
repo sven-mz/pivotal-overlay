@@ -40,10 +40,10 @@ export function accept(station:Station,map:{phase:string;round:number;team_ct:{s
   return true;
 }
 
-/** The station of a match, and how long ago its CS2 sent something, also from the menu. */
+/** The station of a match, how long ago its CS2 sent something, also from the menu, and whether an app is paired with it. */
 export function stationOf(match:string) {
-  const row=db.prepare('SELECT id,name FROM stations WHERE match_id=?').get(match) as Pick<Station,'id'|'name'>|undefined;
-  return row&&{name:row.name,age:StationLink.of(row.id).gameAge};
+  const row=db.prepare('SELECT id,name,app FROM stations WHERE match_id=?').get(match) as Pick<Station,'id'|'name'|'app'>|undefined;
+  return row&&{name:row.name,age:StationLink.of(row.id).gameAge,app:!!row.app};
 }
 
 /* ---------- The desktop app in station mode, on the PC of a station ---------- */
@@ -51,7 +51,9 @@ export function stationOf(match:string) {
 /** Codes that are shown right now. They work once and only for a short time. */
 const codes=new Map<string,{station:number;until:number}>();
 const CODE_TIME=10*60000,letters='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-let wrong=0;
+/** Wrong codes by the address they came from. Nobody types this many, so somebody is trying them out, and only that address has to wait. */
+const wrong=new Map<string,{count:number;until:number}>();
+const TRIES=20;
 const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
 const forgetApp=(id:number)=>{StationLink.of(id).disconnect();for(const [code,c] of codes)if(c.station===id)codes.delete(code);};
 
@@ -59,13 +61,16 @@ const forgetApp=(id:number)=>{StationLink.of(id).disconnect();for(const [code,c]
 export function stationAppRouter(isLive:(match:string)=>boolean) {
   const router=Router();
   router.post('/pair',(req,res)=>{
+    const from=req.ip??'',now=Date.now();
+    for(const [address,w] of wrong)if(w.until<now)wrong.delete(address);
+    const tries=wrong.get(from)??{count:0,until:now+CODE_TIME};
+    if(tries.count>=TRIES)return res.status(429).json({error:'Too many wrong codes came from this PC. Try again in '+Math.ceil((tries.until-now)/60000)+' min.'});
     const code=String(req.body?.code??'').toUpperCase().replace(/[^A-Z0-9]/g,''),found=codes.get(code);
-    if(!found||found.until<Date.now()||!find(found.station)){
-      // Nobody types this many wrong ones, so somebody is trying them out.
-      if(++wrong>=20){codes.clear();wrong=0;}
+    if(!found||found.until<now||!find(found.station)){
+      wrong.set(from,{...tries,count:tries.count+1});
       return res.status(403).json({error:'This code is wrong or too old. Get a new one on the Stations page.'});
     }
-    codes.delete(code);wrong=0;
+    codes.delete(code);wrong.delete(from);
     const secret=randomBytes(32).toString('hex');
     forgetApp(found.station);
     db.prepare('UPDATE stations SET app=? WHERE id=?').run(hash(secret),found.station);

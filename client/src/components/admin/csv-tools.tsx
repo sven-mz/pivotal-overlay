@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { FileButton } from './file-button'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/contexts/ToastContext'
@@ -62,8 +63,7 @@ export default function CsvTools({ kind, columns, rows, read, save, onSaved, chi
             <DialogDescription>Columns: {columns.join(', ')}. {children}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button asChild variant="outline"><label className="focus-within:outline-2 focus-within:outline-ring">{file ? 'Choose another file' : 'Choose file'}
-              <input type="file" className="sr-only" accept=".csv,.txt,text/csv" disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} /></label></Button>
+            <FileButton accept=".csv,.txt,text/csv" disabled={busy} onFiles={([f]) => choose(f)}>{file ? 'Choose another file' : 'Choose file'}</FileButton>
             {file ? <span className="min-w-0 truncate">{file}</span>
               : <Button variant="ghost" onClick={() => download(kind + 's-template.csv', toCsv([columns]), 'text/csv')}>Download template</Button>}
           </div>

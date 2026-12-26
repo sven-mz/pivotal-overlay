@@ -222,6 +222,29 @@ test('a rehearsal ends only for somebody who means exactly that one',async()=>{
   assert.equal((await stop(next.data.key)).status,204);
 });
 
+test('a recording is only given out with the key, once, as the file it is',async()=>{
+  const file='real-2025-02-02T03-04-05.jsonl.gz',good=zlib.gzipSync('{"t":0,"body":{}}\n');
+  fs.writeFileSync(path.join(dir,file),good);
+  const ask=(name,key='test')=>fetch(base+'/recordings/'+encodeURIComponent(name)+'/download',{method:'POST',headers:{Authorization:'Bearer '+key}});
+  assert.equal((await ask(file,'wrong')).status,401);
+  assert.equal((await ask('../'+file)).status,404);
+  const {url}=await (await ask(file)).json(),link=new URL(url,base);
+  assert.equal((await fetch(link,{method:'HEAD'})).status,200);
+  const got=await fetch(link);
+  // The same name, so adding it again finds its match.
+  assert.equal(got.headers.get('content-disposition'),`attachment; filename=${file}`);
+  assert.equal(got.headers.get('content-encoding'),null);
+  assert.deepEqual(Buffer.from(await got.arrayBuffer()),good);
+  assert.equal((await fetch(link)).status,404);
+  // It may be deleted between the question and the download.
+  const late=new URL((await (await ask(file)).json()).url,base);
+  fs.rmSync(path.join(dir,file));
+  assert.equal((await fetch(late)).status,404);
+  let dropped=false;
+  const {offerDownload}=require('../dist/downloads'),old=new URL(offerDownload(()=>{},()=>{dropped=true;},5).url,base);
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual([dropped,(await fetch(old)).status],[true,404]);
+});
 test('recordings can be added and deleted, but not while they play',async()=>{
   const send=(method,file,body,key='test')=>fetch(base+'/recordings/'+encodeURIComponent(file),{method,headers:{'Content-Type':'application/gzip',Authorization:'Bearer '+key},body}).then(r=>r.status);
   const names=async()=>(await (await fetch(base+'/recordings')).json()).map(r=>r.file);

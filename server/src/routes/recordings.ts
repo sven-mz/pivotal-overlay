@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {Router} from 'express';
 import {matchName} from '../database/matches';
+import {offerDownload} from '../downloads';
 import {addRecording,listRecordings,playback,recordingName,recordingsDir,sourceOf} from '../recorder';
 
 const router=Router();
@@ -22,6 +23,13 @@ router.put('/:file',async(req,res)=>{
     console.error('Adding a recording',error);
     return res.headersSent||req.destroyed?undefined:res.status(500).json({error:'The recording could not be saved. Check the free disk space.'});
   }
+});
+/** With the key, unlike the list: a recording is the whole game with every position, and no overlay needs it. */
+router.post('/:file/download',(req,res)=>{
+  const found=listRecordings().find(r=>r.file===req.params.file);
+  if(!found) return res.status(404).json({error:'This recording is gone.'});
+  if(found.recording) return res.status(409).json({error:'This recording is still running. Stop it first.'});
+  return res.json(offerDownload(out=>out.download(path.join(recordingsDir,found.file),found.file,error=>{if(error&&!out.headersSent)out.sendStatus(404);})));
 });
 router.delete('/:file',(req,res)=>{
   const found=listRecordings().find(r=>r.file===req.params.file);

@@ -197,6 +197,7 @@ function NextStream({ stream, matches, open, failed, first, setStatus }: { strea
         <div className="flex flex-wrap gap-2.5 border-t pt-4">
           {opener && <Button asChild variant={first ? 'default' : 'outline'}><Link to={'/director/console/' + opener.id} aria-label={'Direct ' + matchName(opener)}>Open Director</Link></Button>}
           <Button asChild variant="outline"><Link to={edit} aria-label={'Edit ' + stream.name}>Edit stream</Link></Button>
+          {first && opener && <Button asChild variant="outline"><Link to={'/admin/check?match=' + opener.id}>Check setup</Link></Button>}
           <Button variant="outline" onClick={() => setStatus(stream, 'live')}>Mark as on air</Button>
         </div>
       </section>

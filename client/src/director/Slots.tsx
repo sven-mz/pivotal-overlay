@@ -3,7 +3,7 @@ import {StartCs2} from '@/components/admin/app-buttons';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {NativeSelect} from '@/components/ui/native-select';
-import {desktopApp} from '@/config';
+import {consolePort,desktopApp} from '@/config';
 import {isOutage} from '@/lib/retry';
 import {useUnsaved} from '@/lib/unsaved';
 import api,{apiError} from '@/services/api';
@@ -22,7 +22,7 @@ const seatsOf=(keys:Keys)=>{
 const keysOf=(seats:string[]):Keys=>Object.fromEntries(seats.flatMap((steam,i)=>steam?[[steam,(i+1)%10]]:[]));
 
 /** Gives every player one number key for the whole match, whatever side they are on. */
-export default function Slots({match,game,station,left,disabled,secret}:{/** CS2 did not release the last keys yet. */left:boolean;match:Match;/** The match is on a station, so its CS2 is not the one of this PC. */station:boolean;game:CS2GameState|null;disabled:boolean;secret:string}){
+export default function Slots({match,game,station,left,disabled,secret}:{/** CS2 did not release the last keys yet. */left:boolean;match:Match;/** The match is on a station with a paired app, so its CS2 is not the one of this PC. */station:boolean;game:CS2GameState|null;disabled:boolean;secret:string}){
   /** The keys that CS2 has now. Others can change them too. */
   const [saved,keep]=useState<string[]>();
   /** What was chosen here but not applied, and what was saved when that began. */
@@ -31,7 +31,7 @@ export default function Slots({match,game,station,left,disabled,secret}:{/** CS2
   const dirty=!!draft&&draft.seats.join()!==saved?.join(),replaced=dirty&&draft.from!==saved?.join();
   useUnsaved(dirty);
   const seat=(next:string[])=>plan({seats:next,from:draft?.from??saved?.join()??''});
-  const [port,listen]=useState(()=>Number(localStorage.getItem('director.netcon'))||2020);
+  const [port,listen]=useState(consolePort);
   const [busy,wait]=useState(false);
   const [note,tell]=useState<{text:string;bad:boolean;keys?:string}>();
   const path='/director/'+match.id+'/slots';

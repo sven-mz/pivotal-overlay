@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import './atStart';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -9,13 +10,18 @@ import { backupAtStart } from './database/backup';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import db, { initializeDatabase } from './database/schema';
 import { moveUploads, uploadsDir } from './database/uploads';
+import { answerSearches } from './discovery';
+import { downloadsRouter } from './downloads';
+import { seedHuds } from './hudUpdates';
 import { LiveMatch } from './liveMatch';
 import { observerKeys } from './observerKeys';
 import { game } from './onAir';
 import { outputs } from './outputs';
-import { dataDir, desktop, seedHuds } from './paths';
+import { dataDir, desktop } from './paths';
 import { playbackRouter } from './playback';
 import { installProduction } from './production';
+import { stopRecordings } from './recorder';
+import { backupsRouter } from './routes/backups';
 import broadcastRouter from './routes/broadcast';
 import directorRouter from './routes/director';
 import { gsiRouter, installConfig, sendConfig } from './routes/gsi';
@@ -27,11 +33,13 @@ import playersRouter from './routes/players';
 import recordingsRouter from './routes/recordings';
 import resultsRouter from './routes/results';
 import settingsRouter from './routes/settings';
+import { noticeOthers, setupRouter } from './routes/setup';
 import teamsRouter from './routes/teams';
 import tournamentsRouter from './routes/tournaments';
 import uploadRouter from './routes/upload';
 import { installStations, stationAppRouter, stationsRouter } from './stations';
 import streamsRouter, { installStreams } from './streams';
+import { keepTaken, RESTART } from './swap';
 
 const app = express();
 const PORT = parseInt(process.env.SERVER_PORT || '3000');
@@ -55,7 +63,8 @@ const host = process.env.SERVER_HOST || '127.0.0.1';
 const origins = (process.env.CLIENT_ORIGINS ||
   'http://localhost:5176,http://127.0.0.1:5176,http://localhost:4173,http://127.0.0.1:4173').split(',');
 // Only this PC can reach a loopback server, so the key is optional there.
-const keyRequired = !['127.0.0.1','localhost','::1'].includes(host) || process.env.REQUIRE_ADMIN_KEY === 'true';
+const open = !['127.0.0.1','localhost','::1'].includes(host);
+const keyRequired = open || process.env.REQUIRE_ADMIN_KEY === 'true';
 const adminKey = process.env.ADMIN_KEY || randomBytes(24).toString('hex');
 if (keyRequired && !process.env.ADMIN_KEY) console.log('Temporary admin key:', adminKey);
 const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(name => `http://${name}:${port}`));
@@ -64,6 +73,7 @@ const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(
 const trusted = ({origin, host: own}: {origin?:string;host?:string}) => !origin || origins.includes(origin) || local.includes(origin) ||
   (keyRequired && origin === 'http://' + own);
 app.use(cors({ origin: origins }));
+app.use(noticeOthers);
 app.get('/api/access', (_req, res) => {res.set('Cache-Control','no-store').json({keyRequired});});
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' ||
@@ -114,6 +124,9 @@ app.use('/api/maps', mapsRouter);
 
 app.use('/api', directorRouter);
 app.use('/api/recordings', recordingsRouter);
+app.use('/api/downloads', downloadsRouter);
+app.use('/api/backups', backupsRouter({live:()=>onAir(LiveMatch.peek),restart:()=>{stopRecordings().then(()=>process.exit(RESTART));}}));
+app.use('/api/setup', setupRouter({host,port:PORT,open}));
 app.use('/api/matches', resultsRouter);
 
 LiveMatch.restoreAll();
@@ -153,8 +166,13 @@ if (__filename.endsWith('.js') && fs.existsSync(page)) {
 
 function listen(port: number, failed: (error: Error) => void) {
   const http = app.listen(port, host, (error?: Error) => error ? failed(error) : console.log('Listening on', host, port));
+  // An import can be many gigabytes from a slow PC. Node cuts every request off after five minutes.
+  http.requestTimeout = 3600000;
   outputs.attach(http);
   return http;
 }
 export const server = listen(PORT, error => { console.error('The server could not start:', error.message); process.exit(1); });
+server.once('listening', keepTaken);
+// Stations look for this server, but only one that lets other PCs in can be used by them.
+if (open) answerSearches(PORT);
 if (CLIENT_PORT && CLIENT_PORT !== PORT) listen(CLIENT_PORT, error => console.warn('Old links on port', CLIENT_PORT, 'do not work:', error.message));

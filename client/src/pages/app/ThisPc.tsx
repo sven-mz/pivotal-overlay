@@ -12,11 +12,15 @@ type State = {
   station: { online: boolean; /** The main PC does not know the secret. */ unknown?: boolean; name?: string; match?: string; live?: boolean; age: number | null };
   pc: { cs2: boolean; obs: boolean; restart: boolean; problem?: string };
 };
+/** A main PC that answered. `server` is its address. */
+type MainPc = { name: string; server: string };
 /** What the app offers to this window only. */
 const bridge = (window as unknown as { pc: {
   get: () => Promise<State>;
   onChange: (show: (state: State) => void) => () => void;
   choose: (mode: 'main' | 'station') => Promise<void>;
+  /** The main PCs that answer within a second. */
+  find: () => Promise<MainPc[] | undefined>;
   /** Resolves to what went wrong, or to nothing. */
   pair: (address: string, code: string) => Promise<string>;
   unpair: () => Promise<void>;
@@ -57,21 +61,52 @@ function AppSections({ state }: { state: State }) {
   );
 }
 
+/** Looks for main PCs as long as it is used. One that was found stays, because an answer can get lost. Undefined until the first search is over. */
+function useMainPcs() {
+  const [mains, setMains] = useState<MainPc[]>();
+  useEffect(() => {
+    let timer: number | undefined, over = false;
+    async function search() {
+      const found = await bridge.find().catch(() => undefined) ?? [];
+      if (over) return;
+      setMains((old = []) => [...old, ...found.filter((m) => !old.some((o) => o.server === m.server))]);
+      timer = window.setTimeout(search, 2000);
+    }
+    search();
+    return () => { over = true; window.clearTimeout(timer); };
+  }, []);
+  return mains;
+}
+
 function Pair({ state }: { state: State }) {
+  const mains = useMainPcs();
+  const [picked, setPicked] = useState('');
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  // With a single one there is only the code left to enter.
+  const chosen = address ? '' : picked || (mains?.length === 1 ? mains[0].server : '');
   async function connect() {
     setBusy(true);
     setProblem('');
-    try { setProblem(await bridge.pair(address, code)); }
+    try { setProblem(await bridge.pair(address || chosen, code)); }
     catch { setProblem('Could not connect.'); } finally { setBusy(false); }
   }
   return (
     <FormPage title="Connect this station" dirty={false} saving={busy} note={busy ? 'Connecting' : 'Not connected'} save="Connect" onSave={connect}>
-      <FormSection title="Main PC" hint="Open Stations there and press Pair station PC. It shows both.">
-        <Field id="address" label="Address"><Input required autoComplete="off" spellCheck={false} placeholder="192.168.1.20:3000" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+      <FormSection title="Main PC" hint="Open Stations there and press Pair station PC. It shows the code.">
+        <fieldset className="w-full">
+          <legend className="text-[13px] leading-[17px] font-semibold">Found in the network</legend>
+          {mains?.map(({ name, server }) => (
+            <label key={server} className="mt-1.5 flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 font-semibold">
+              <input type="radio" name="main" className="size-4 accent-primary" value={server} checked={chosen === server} onChange={() => { setPicked(server); setAddress(''); }} />
+              {name}<span className="font-normal text-muted-foreground">{server}</span>
+            </label>
+          ))}
+          {!mains?.length && <p role="status" className="mt-1.5 text-muted-foreground">{mains ? 'None found yet. On the main PC, Let other PCs connect must be on in the Settings.' : 'Looking for the main PC'}</p>}
+        </fieldset>
+        <Field id="address" label="Not in the list? Enter its address"><Input required={!chosen} autoComplete="off" spellCheck={false} placeholder="192.168.1.20:3000" value={address} onChange={(e) => { setAddress(e.target.value); setPicked(''); }} /></Field>
         <Field id="code" label="Code"><Input required autoComplete="off" spellCheck={false} maxLength={10} className="tracking-widest uppercase" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
         {problem && <p role="alert" className="w-full text-warning">{problem}</p>}
       </FormSection>

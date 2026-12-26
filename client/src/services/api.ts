@@ -1,6 +1,7 @@
 import type { Card, Program } from '@/director/program';
 import type { Replay } from '@/lib/replay';
 import axios from 'axios';
+import { save } from '@/lib/csv';
 import { desktopServer, SERVER_URL } from '../config';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
@@ -44,6 +45,12 @@ api.interceptors.response.use(undefined, error => {
   if (error.response?.status === 401) clearAdminKey();
   return Promise.reject(error);
 });
+
+/** Saves a file that the server only gives out with the admin key. The answer holds a link that works once. */
+export async function startDownload(path: string, body?: object, config?: object) {
+  const { data } = await api.post<{ url: string }>(path, body, config);
+  save(SERVER_URL + data.url);
+}
 
 export type Saved = { created: number; updated: number };
 /** What an import would do. `changes` has a line for every record that gets other values. */
@@ -155,6 +162,21 @@ export const gsiApi = {
   /** Without `live` the server asks before a live match loses its game data. */
   install: (id: string, live: boolean) => api.post<{ folder: string }>('/gsi/install/' + id, { live }),
 };
+
+/** `run` changes with every start of the server. `error` tells why the last restore did not work. */
+export type Backups = { run: string; restarts: boolean; error?: string; list: { file: string; time: number; size: number; reason: 'start' | 'map' | 'recovery' | 'restore' }[] };
+/** What is in an export. */
+export type Contents = { id: string; created: string; matches: number; teams: number; images: number; recordings: number; huds: string[] };
+export const backupsApi = {
+  getAll: () => api.get<Backups>('/backups', { timeout: 4000 }),
+  /** Sends an export. It is only used once it is restored. */
+  read: (file: File) => api.put<Contents>('/backups/import', file, { headers: { 'Content-Type': 'application/gzip' } }),
+  restore: (data: ({ file: string } | { import: string }) & { live: boolean }) => api.post<{ restarts: boolean }>('/backups/restore', data),
+};
+
+/** The PC of the server. `config` is the one in its CS2: whose it is, and whether it leads to this server. `reached` is how long ago another PC got through. */
+export type Setup = { cs2: boolean; config: { match: string | null; station: string | null; here: boolean } | null; network: { open: boolean; port: number; reached: number | null } };
+export const setupApi = { get: () => api.get<Setup>('/setup', { timeout: 4000 }) };
 
 /** `age` is the time since its CS2 last sent something, `waiting` that this still belongs to the previous match. */
 export type Station = { id: number; name: string; match_id: string | null; waiting: boolean; age: number | null; warning?: string;

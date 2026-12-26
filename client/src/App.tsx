@@ -23,6 +23,8 @@ import Live from './pages/admin/Live';
 import MatchPlayers from './pages/admin/MatchPlayers';
 import StreamsList from './pages/admin/StreamsList';
 import StreamForm from './pages/admin/StreamForm';
+import Backups from './pages/admin/Backups';
+import SetupCheck from './pages/admin/SetupCheck';
 import Stations from './pages/admin/Stations';
 import Overlay from './pages/overlay/Overlay';
 import CurrentOverlay from './pages/overlay/CurrentOverlay';
@@ -70,6 +72,8 @@ const router = createBrowserRouter(createRoutesFromElements(
             <Route path="preview" element={<Navigate to="/admin/matches" replace />} />
             {(['settings','integrations'] as const).map(path=><Route key={path} path={path} element={<Navigate to="/admin/dashboard" replace />} />)}
             <Route path="templates/*" element={<Navigate to="/admin/huds" replace />} />
+            <Route path="backups" element={<Backups/>}/>
+            <Route path="check" element={<SetupCheck/>}/>
             <Route path="stations" element={<Stations/>}/>
             <Route path="sponsors" element={<Sponsors/>}/>
             <Route path="cameras" element={<Cameras/>}/>

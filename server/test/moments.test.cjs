@@ -210,6 +210,8 @@ test('a recording keeps every change of the game data and can be read back',asyn
   assert.equal(started.recording,true);
   const map={name:'de_mirage',phase:'live',round:0,team_ct:{score:0},team_t:{score:0}};
   const send=(score,timestamp)=>write('/gsi',{auth,provider:{timestamp},map:{...map,team_ct:{score}},round:{phase:'live'}});
+  // A running recording is not whole yet, so nobody gets it.
+  assert.equal((await write('/recordings/'+started.file+'/download',{})).status,409);
   await send(0,1);await send(0,2);await send(1,3);
   const stopped=await toggle(false);
   assert.deepEqual([stopped.recording,stopped.last,stopped.packets],[false,started.file,2]);

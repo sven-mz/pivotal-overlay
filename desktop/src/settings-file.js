@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readSettings, writeSettings } from './store.js'
 
 /** What was chosen for this PC, kept in a file. */
 export class Settings {
@@ -12,14 +12,15 @@ export class Settings {
     this.file = path.join(folder, 'settings.json')
   }
 
+  /** Throws if there is a file that cannot be read. */
   load() {
-    // Before there were stations, every app was the main one.
-    try { this.values = { ...this.values, mode: 'main', ...JSON.parse(readFileSync(this.file, 'utf8')) } } catch { /* The first start asks what this PC is for. */ }
+    const saved = readSettings(this.file)
+    // Before there were stations, every app was the main one. Without a file, the first start asks what this PC is for.
+    if (saved) this.values = { ...this.values, mode: 'main', ...saved }
   }
 
   save() {
-    mkdirSync(path.dirname(this.file), { recursive: true })
-    writeFileSync(this.file, JSON.stringify(this.values, null, 2), { mode: 0o600 })
+    writeSettings(this.file, this.values)
   }
 
   /** The values that were there before stay as they are, because the running server is known by them. */

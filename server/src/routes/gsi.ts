@@ -24,11 +24,17 @@ export function sendConfig(req:Request, res:Response, token:string) {
   return res.set('Cache-Control', 'no-store').type('text').send(gsiConfig(server + '/api/gsi', token));
 }
 /** The match that gets the data sent with a token. */
-const matchOf = (token:string) => (db.prepare('SELECT match_id FROM gsi_tokens WHERE token=? UNION ALL SELECT match_id FROM stations WHERE token=?').pluck().get(token,token) ?? null) as string|null;
+export const matchOf = (token:string) => (db.prepare('SELECT match_id FROM gsi_tokens WHERE token=? UNION ALL SELECT match_id FROM stations WHERE token=?').pluck().get(token,token) ?? null) as string|null;
+/** Token and address of the config that is in CS2 on this PC, or undefined without one. */
+export function installedConfig(file:string) {
+  try {
+    const text = fs.readFileSync(file,'utf8'), value = (key:string) => new RegExp(`"${key}"\\s+"([^"]+)"`).exec(text)?.[1] ?? '';
+    return {token:value('token'),uri:value('uri')};
+  } catch {return undefined;}
+}
 /** The live match that is fed through the installed config and not through the new one. */
 function losesData(file:string, token:string) {
-  let old = '';
-  try { old = /"token"\s+"([^"]+)"/.exec(fs.readFileSync(file,'utf8'))?.[1] ?? ''; } catch {/* Nothing is installed yet. */}
+  const old = installedConfig(file)?.token;
   const id = old && old!==token ? matchOf(old) : null;
   if (!id || id===matchOf(token) || id===playback.id) return undefined;
   return matchName(id,'live');

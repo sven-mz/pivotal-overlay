@@ -103,13 +103,17 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
       }
     }});
   }
+  /** With a login that was not used before. The saved one goes, or it would come back at the next start. */
+  function connectNew(login:Login,keep:boolean){
+    saveLogin(null);
+    warn('');connect({...login,follow:armed},false,keep);
+  }
   /** In the app, OBS itself says how to reach it. */
   async function connectHere(){
     warn('');find(true);
     try{
       const login=await desktopApp!.obsLogin!();
-      // An old login would stay saved in place of this one.
-      if(typeof login==='object'){saveLogin(null);connect({...login,follow:armed},false,true);}
+      if(typeof login==='object')connectNew(login,true);
       else warn(login??'OBS could not be reached.');
     }catch{warn('OBS could not be reached.');}
     find(false);
@@ -135,8 +139,7 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
     <form onSubmit={e=>{
       e.preventDefault();const d=new FormData(e.currentTarget);
       const login={port:Number(d.get('port')),password:String(d.get('password'))};
-      saveLogin(null);
-      warn('');connect({...login,follow:armed},false,d.has('remember'));e.currentTarget.reset();
+      connectNew(login,d.has('remember'));e.currentTarget.reset();
     }} className="grid gap-2">
       <label className="grid gap-1 text-[13px] font-semibold">Port<Input name="port" type="number" defaultValue="4455" required min={1} max={65535}/></label>
       <label className="grid gap-1 text-[13px] font-semibold">Password<Input name="password" type="password" autoComplete="off"/></label>

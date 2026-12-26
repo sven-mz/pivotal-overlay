@@ -1,11 +1,12 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import { createRequire } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { renameSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
-import { parseEnv } from 'node:util'
 import { serveClient } from './app-files.js'
+import { checkPc } from './check.js'
 import { isPort, startCs2 } from './cs2.js'
+import { repeatTime } from './hotkey.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Pages } from './pages.js'
 import { Server } from './server.js'
@@ -37,11 +38,12 @@ const server = new Server({
   folder, version: app.getVersion(), onDown: failed,
 })
 
-// The server reads this file itself, but CS2 is also looked for here, and on a station there is no server.
-try { process.env.STEAM_PATH ||= parseEnv(readFileSync(path.join(server.data, '.env'), 'utf8')).STEAM_PATH ?? '' } catch { /* There are no own variables. */ }
+// The server reads this file itself, but Steam and CS2 are also looked for here. What is set already wins, as there.
+try { process.loadEnvFile(path.join(server.data, '.env')) } catch { /* Most have none. */ }
 
 /** What touches CS2 on this PC. */
-const tools = createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js'))
+const shared = name => createRequire(import.meta.url)(path.join(runtime, 'server/dist', name))
+const tools = shared('thisPc.js'), { searchMainPcs } = shared('discovery.js')
 const station = new Station({
   tools, onPort: () => settings.save(),
   version: app.getVersion(),
@@ -51,6 +53,19 @@ const pcState = () => ({ mode: settings.values.mode, paired: !!settings.values.s
   station: { ...station.state, name: station.state.name ?? settings.values.station?.name, age: station.state.age ?? null }, pc: station.pc, version: app.getVersion(), update: updates.label })
 
 function tellPc() { pcWin.send('pc', pcState()) }
+
+/** Takes over the saved settings. Returns whether the app can go on. */
+function load() {
+  for (;;) {
+    try { settings.load(); return true } catch (error) {
+      const answer = dialog.showMessageBoxSync({ type: 'error', message: 'The settings could not be read.',
+        detail: `${error.message}\n\nStart over keeps the file as settings.json.old. This PC then gets a new admin key, and a station must be paired again.`,
+        buttons: ['Try again', 'Start over', 'Quit'], defaultId: 0, cancelId: 2, noLink: true })
+      if (answer === 2) return false
+      if (answer === 1) try { renameSync(settings.file, settings.file + '.old') } catch { /* Then the question comes again. */ }
+    }
+  }
+}
 
 app.on('web-contents-created', (_event, contents) => { if (contents.getType() === 'window') pages.guard(contents) })
 
@@ -197,6 +212,12 @@ ipcMain.handle('cs2:start', (event, port) => {
   if (!fromPage(event)) return
   return isPort(port) ? launch(port) : { ok: false, text: 'Use a console port from 1024 to 65535.' }
 })
+/** For the setup check of the admin. A link in OBS may also have the network address of this PC. */
+ipcMain.handle('pc:check', (event, port) => {
+  if (!fromPage(event) || !isPort(port)) return
+  const hosts = ['127.0.0.1', 'localhost', ...addresses()].map(host => `${host}:${settings.values.port}`)
+  return checkPc({ port, network: settings.values.network, isOwn: link => hosts.includes(new URL(link).host) })
+})
 /** For the Director, which talks to OBS itself. */
 ipcMain.handle('obs:login', async event => {
   if (!fromPage(event)) return
@@ -216,6 +237,7 @@ ipcMain.handle('settings:station', settingsWin.only(async () => {
 }))
 ipcMain.handle('pc:get', pcWin.only(pcState))
 ipcMain.handle('pc:choose', pcWin.only(mode => { if (['main', 'station'].includes(mode) && mode !== settings.values.mode) choose(mode) }))
+ipcMain.handle('pc:find', pcWin.only(() => searchMainPcs()))
 ipcMain.handle('pc:pair', pcWin.only(async (address, code) => {
   try {
     settings.change({ station: await station.pair(String(address), String(code)) })
@@ -267,7 +289,8 @@ else {
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {
     serveClient(path.join(runtime, 'client/dist'))
-    settings.load()
+    if (!load()) return app.exit()
+    repeatTime().then(time => { pages.repeat = time })
     tray = new Tray(icon.resize({ width: 32, height: 32 }))
     tray.setToolTip('Pivotal Overlay')
     tray.on('click', () => front())

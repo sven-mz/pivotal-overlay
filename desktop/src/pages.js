@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, globalShortcut, shell } from 'electron'
 import path from 'node:path'
+import { presses, SLOWEST } from './hotkey.js'
 
 const here = import.meta.dirname
 const start = { admin: '/admin/dashboard', director: '/director/console' }
@@ -10,6 +11,8 @@ export class Pages {
   windows = {}
   /** Whether somebody was told that closing a window does not stop the overlay. */
   hinted = false
+  /** How fast the keys of this PC repeat. Until it has said so, the slowest is assumed. */
+  repeat = SLOWEST
 
   /** @param {{settings:import('./settings-file.js').Settings, icon:Electron.NativeImage, isQuitting:()=>boolean, onHidden:()=>void}} options
       `onHidden` is called once, when the last window is closed for the first time. */
@@ -107,14 +110,8 @@ export class Pages {
     if (contents !== director || !Array.isArray(keys)) return
     globalShortcut.unregisterAll()
     return keys.filter(([action, key]) => {
-      let last = 0
       try {
-        return !globalShortcut.register(key, () => {
-          // A key that is held down repeats, after up to a second, and must not switch back and forth.
-          const held = Date.now() - last < 1050
-          last = Date.now()
-          if (!held) director.send('hotkey', action)
-        })
+        return !globalShortcut.register(key, presses(() => { if (!director.isDestroyed()) director.send('hotkey', action) }, () => this.repeat))
       } catch { return true }
     }).map(([action]) => action)
   }
