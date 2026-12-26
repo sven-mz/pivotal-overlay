@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test test/director.test.mjs test/killweapon.test.mjs test/flash.test.mjs test/rounds.test.mjs test/retry.test.mjs test/csv.test.mjs test/huds.test.mjs test/board.test.mjs test/obs.test.mjs test/table.test.mjs test/highlights.test.mjs test/dates.test.mjs test/zones.test.mjs test/replay.test.mjs test/merge.test.mjs test/edits.test.mjs test/address.test.mjs test/streams.test.mjs",
+    "test": "node --experimental-strip-types --test test/director.test.mjs test/killweapon.test.mjs test/flash.test.mjs test/rounds.test.mjs test/retry.test.mjs test/csv.test.mjs test/huds.test.mjs test/board.test.mjs test/obs.test.mjs test/table.test.mjs test/highlights.test.mjs test/dates.test.mjs test/zones.test.mjs test/replay.test.mjs test/merge.test.mjs test/edits.test.mjs test/address.test.mjs test/streams.test.mjs test/readiness.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

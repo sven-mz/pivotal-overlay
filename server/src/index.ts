@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
-import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2,cs2Folder} from './cs2';
 import {onAir,pickCurrent} from './current';
 import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
@@ -14,6 +14,7 @@ import { backup, backupAtStart, backupError } from './database/backup';
 import express, { Request, Response } from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import cors from 'cors';
+import os from 'node:os';
 import path from 'path';
 import { initializeDatabase } from './database/schema';
 import db from './database/schema';
@@ -65,6 +66,13 @@ const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(
 const trusted = ({origin, host: own}: {origin?:string;host?:string}) => !origin || origins.includes(origin) || local.includes(origin) ||
   (keyRequired && origin === 'http://' + own);
 app.use(cors({ origin: origins }));
+/** When another PC last reached this server, which is the only sure sign that it can. On this PC both ends have the same address. */
+let reached: number|undefined;
+app.use((req, _res, next) => {
+  const {remoteAddress: from, localAddress: own} = req.socket;
+  if (from && from !== own && !/^(::1$|(::ffff:)?127\.)/.test(from)) reached = Date.now();
+  next();
+});
 app.get('/api/access', (_req, res) => {res.set('Cache-Control','no-store').json({keyRequired});});
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' ||
@@ -434,10 +442,16 @@ app.post('/api/gsi/config/:id', (req, res) => {
 });
 /** The match that gets the data sent with a token. */
 const matchOf = (token:string) => (db.prepare('SELECT match_id FROM gsi_tokens WHERE token=? UNION ALL SELECT match_id FROM stations WHERE token=?').pluck().get(token,token) ?? null) as string|null;
+/** Token and address of the config that is in CS2 on this PC, or undefined without one. */
+function installedConfig(file:string) {
+  try {
+    const text = fs.readFileSync(file,'utf8'), value = (key:string) => new RegExp(`"${key}"\\s+"([^"]+)"`).exec(text)?.[1] ?? '';
+    return {token:value('token'),uri:value('uri')};
+  } catch {return undefined;}
+}
 /** The live match that is fed through the installed config and not through the new one. */
 function losesData(file:string, token:string) {
-  let old = '';
-  try { old = /"token"\s+"([^"]+)"/.exec(fs.readFileSync(file,'utf8'))?.[1] ?? ''; } catch {/* Nothing is installed yet. */}
+  const old = installedConfig(file)?.token;
   const id = old && old!==token ? matchOf(old) : null;
   if (!id || id===matchOf(token) || id===playback.id) return undefined;
   return db.prepare(`SELECT a.name||' vs '||b.name FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id
@@ -459,6 +473,19 @@ function installConfig(req:Request, res:Response, token:string) {
   catch { return res.status(500).json({error:'Could not write to ' + folder + '. Download the config instead.'}); }
   return res.json({folder});
 }
+/** Whether a config leads to this server, through any address of this PC. */
+function leadsHere(uri:string) {
+  if (!URL.canParse(uri)) return false;
+  const {hostname,port} = new URL(uri), own = Object.values(os.networkInterfaces()).flatMap(list=>list ?? []).map(a=>a.address);
+  return port===String(PORT) && ['localhost','127.0.0.1','[::1]',host,...own].includes(hostname);
+}
+/** What this PC needs for a show, for the setup check. It says whose config is installed, never its token or where it is. */
+app.get('/api/setup', (_req, res) => {
+  const folder = cs2Folder(), config = folder ? installedConfig(path.join(folder,configName)) : undefined;
+  res.set('Cache-Control','no-store').json({cs2:!!folder,
+    config:config ? {match:matchOf(config.token),station:stationByToken(config.token)?.name ?? null,here:leadsHere(config.uri)} : null,
+    network:{open,port:PORT,reached:reached===undefined ? null : Date.now()-reached}});
+});
 app.post('/api/gsi/install/:id', (req, res) => {
   const id = req.params.id;
   return exists.get(id) ? installConfig(req, res, tokenFor(id)) : res.sendStatus(404);

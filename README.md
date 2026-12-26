@@ -42,6 +42,8 @@ Your first match:
 3. Open the scene for the match in OBS and press **Add to OBS**. The app says what to do if OBS is not ready for that.
 4. Enter `exec hud_off` in the CS2 console to hide the game's own HUD. It only works in demos, on GOTV and on your own server.
 
+Before a show, open **Broadcast > Setup check** in the admin. It checks CS2, its config, OBS, the overlay, the game data, the network and every paired station at once, and says what to do.
+
 Good to know:
 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.

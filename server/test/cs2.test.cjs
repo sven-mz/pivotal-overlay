@@ -99,6 +99,8 @@ test('many players are saved together or not at all',async()=>{
 });
 test('the config asks for round wins and is installed into the library that holds CS2',async()=>{
   assert.equal((await write('/gsi/install/m',{})).status,404);
+  const setup = async () => {const text = await (await fetch(base+'/setup')).text();assert.ok(!/token|cfg/.test(text)&&!text.includes(auth.token));return JSON.parse(text);};
+  assert.deepEqual([(await setup()).cs2,(await setup()).config],[false,null]);
   const library = path.join(steam,'second'), folder = path.join(library,'steamapps','common','Counter-Strike Global Offensive','game','csgo','cfg');
   fs.mkdirSync(folder,{recursive:true});fs.mkdirSync(path.join(steam,'steamapps'));
   fs.writeFileSync(path.join(steam,'steamapps','libraryfolders.vdf'),'"libraryfolders"{"1"{"path" "'+library.replaceAll('\\','\\\\')+'"}}');
@@ -133,5 +135,12 @@ test('the config asks for round wins and is installed into the library that hold
   db.prepare('DELETE FROM stations WHERE id=?').run(station.id);
   db.prepare('DELETE FROM matches WHERE id=?').run(other);
   assert.equal((await write('/gsi/config/m',{server:'http://x" "y'})).status,400);
+  // The setup check knows whose config is installed and whether it leads here.
+  const clock = performance.now;performance.now = () => clock.call(performance)+16000;
+  const found = await setup();performance.now = clock;
+  assert.deepEqual([found.cs2,found.config,found.network.open,found.network.reached],[true,{match:'m',station:null,here:true},false,null]);
+  const cfg = path.join(folder,'gamestate_integration_pivotaloverlay.cfg');
+  fs.writeFileSync(cfg,fs.readFileSync(cfg,'utf8').replace('127.0.0.1','192.0.2.99'));
+  assert.equal((await setup()).config.here,false);
   assert.match(await (await write('/gsi/config/m',{server:'http://127.0.0.1:3000'})).text(),/"uri" "http:\/\/127\.0\.0\.1:3000\/api\/gsi"/);
 });

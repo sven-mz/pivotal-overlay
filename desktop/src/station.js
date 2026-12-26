@@ -128,17 +128,13 @@ export class Station {
 
   /** The main PC only sends the token. Everything else in the files comes from this app. */
   install(server, token) {
-    if (!this.folder || !existsSync(this.folder)) {
-      if (Date.now() - (this.searched ?? 0) < 15000) return
-      this.searched = Date.now()
-      this.folder = this.tools.findCs2()
-    }
-    if (!this.folder) { this.pc.problem = 'CS2 was not found on the station PC.'; return }
+    const folder = this.tools.cs2Folder()
+    if (!folder) { this.pc.problem = 'CS2 was not found on the station PC.'; return }
     if (!/^\w{16,128}$/.test(token)) { this.pc.problem = 'The main PC has another version. Update both apps.'; return }
-    const { configName, gsiConfig, hudConfigs } = this.tools, config = path.join(this.folder, configName)
+    const { configName, gsiConfig, hudConfigs } = this.tools, config = path.join(folder, configName)
     try {
       for (const [name, text] of Object.entries({ [configName]: gsiConfig(server + '/api/gsi', token), ...hudConfigs })) {
-        const file = path.join(this.folder, name)
+        const file = path.join(folder, name)
         if (existsSync(file) && readFileSync(file, 'utf8') === text) continue
         writeFileSync(file, text)
       }

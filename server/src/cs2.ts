@@ -1,6 +1,6 @@
 import db from './database/schema';
 
-export {configName,hudConfigs,gsiConfig,findCs2,safeName,sendConsole,keyCommands} from './thisPc';
+export {configName,hudConfigs,gsiConfig,findCs2,cs2Folder,safeName,sendConsole,keyCommands} from './thisPc';
 
 /* ---------- Players in the game data: coaches and spectator keys ---------- */
 

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { renameSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { checkPc } from './check.js'
 import { isPort, startCs2 } from './cs2.js'
 import { presses, repeatTime, SLOWEST } from './hotkey.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
@@ -299,6 +300,12 @@ const launch = port => startCs2(port, tools).then(text => ({ ok: true, text }), 
 ipcMain.handle('cs2:start', (event, port) => {
   if (!isOwn(event.senderFrame?.url)) return
   return isPort(port) ? launch(port) : { ok: false, text: 'Use a console port from 1024 to 65535.' }
+})
+/** For the setup check of the admin. A link in OBS may also have the network address of this PC. */
+ipcMain.handle('pc:check', (event, port) => {
+  if (!isOwn(event.senderFrame?.url) || !isPort(port)) return
+  const hosts = ['127.0.0.1', 'localhost', ...addresses()].map(host => `${host}:${settings.port}`)
+  return checkPc({ port, network: settings.network, isOwn: link => hosts.includes(new URL(link).host) })
 })
 /** For the Director, which talks to OBS itself. */
 ipcMain.handle('obs:login', async event => {

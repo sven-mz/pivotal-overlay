@@ -156,6 +156,10 @@ export const gsiApi = {
   install: (id: string, live: boolean) => api.post<{ folder: string }>('/gsi/install/' + id, { live }),
 };
 
+/** The PC of the server. `config` is the one in its CS2: whose it is, and whether it leads to this server. `reached` is how long ago another PC got through. */
+export type Setup = { cs2: boolean; config: { match: string | null; station: string | null; here: boolean } | null; network: { open: boolean; port: number; reached: number | null } };
+export const setupApi = { get: () => api.get<Setup>('/setup', { timeout: 4000 }) };
+
 /** `age` is the time since its CS2 last sent something, `waiting` that this still belongs to the previous match. */
 export type Station = { id: number; name: string; match_id: string | null; waiting: boolean; age: number | null; warning?: string;
   /** Limits of the player card in the buy time. Null is the standard. */

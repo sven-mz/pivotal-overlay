@@ -117,3 +117,11 @@ export function findCs2() {
   }
   return null;
 }
+let known:string|null = null, searched = -Infinity;
+/** The same for what asks again and again. Searching starts a program, so it is only repeated every 15 seconds until CS2 is found. */
+export function cs2Folder() {
+  if (known && fs.existsSync(known)) return known;
+  if (performance.now()-searched<15000) return null;
+  searched = performance.now();
+  return known = findCs2();
+}

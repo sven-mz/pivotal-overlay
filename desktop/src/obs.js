@@ -9,14 +9,14 @@ const HOW = 'In OBS, choose Tools, WebSocket Server Settings, turn on Enable Web
 const standard = () => process.platform === 'win32' ? path.join(process.env.APPDATA ?? '', 'obs-studio') : path.join(process.env.HOME ?? '', '.config/obs-studio')
 const read = file => { try { return readFileSync(file, 'utf8').replace(/^\uFEFF/, '') } catch { return undefined } }
 
-/** Port and password of the WebSocket server in the OBS of this PC. The errors say what to do. */
-export async function obsLogin(folder = standard(), runs) {
+/** Port and password of the WebSocket server in the OBS of this PC. The errors say what to do. With `prepare` it is turned on while OBS is closed. */
+export async function obsLogin(folder = standard(), runs, prepare = true) {
   if (!existsSync(folder)) throw Error('OBS was not found on this PC. Start it once, or connect it by hand.')
   runs ??= (await programs()).has(process.platform === 'win32' ? 'obs64.exe' : 'obs')
   const file = path.join(folder, 'plugin_config/obs-websocket/config.json')
   let saved
   try { saved = JSON.parse(read(file)) } catch { /* Older versions of OBS have it elsewhere. */ }
-  if (saved && !saved.server_enabled && !runs) {
+  if (prepare && saved && !saved.server_enabled && !runs) {
     // OBS reads this only at its start, and would overwrite it while it runs.
     saved = { ...saved, first_load: false, server_enabled: true, ...(!saved.server_password && { auth_required: true, server_password: randomBytes(12).toString('hex') }) }
     writeFileSync(file, JSON.stringify(saved, null, 4))
@@ -71,16 +71,33 @@ export function withObs({ port, password }, work) {
 /** The path of an overlay link, wherever its server is. */
 const overlayOf = url => { try { return /^\/overlay\/(station\/)?[\w-]+$/.exec(new URL(url).pathname)?.[0] } catch { return undefined } }
 
+/** The browser sources among these inputs that show an overlay. */
+async function overlaySources(request, inputs) {
+  const ours = []
+  for (const { inputName, inputKind } of inputs) if (inputKind === 'browser_source') {
+    const link = (await request('GetInputSettings', { inputName })).inputSettings.url
+    if (overlayOf(link)) ours.push({ name: inputName, link })
+  }
+  return ours
+}
+/** Every scene that has an overlay, also inside a group, with the link. */
+export async function findOverlays(request) {
+  const ours = await overlaySources(request, (await request('GetInputList')).inputs), found = []
+  if (!ours.length) return found
+  for (const { sceneName: scene } of (await request('GetSceneList')).scenes) {
+    const { sceneItems } = await request('GetSceneItemList', { sceneName: scene })
+    for (const group of sceneItems.filter(item => item.isGroup)) sceneItems.push(...(await request('GetGroupSceneItemList', { sceneName: group.sourceName })).sceneItems)
+    for (const { name, link } of ours) if (sceneItems.some(item => item.sourceName === name)) found.push({ scene, link })
+  }
+  return found
+}
+
 /** Puts the overlay into the scene that is open in OBS and says what was done. `replace` is asked before a source gets another link. */
 export async function addOverlay(request, url, replace) {
   // In studio mode people work on the preview, and what is on air stays as it is.
   const scene = await request('GetCurrentPreviewScene').then(r => r.currentPreviewSceneName, () => undefined) ?? (await request('GetCurrentProgramScene')).currentProgramSceneName
   const { inputs } = await request('GetInputList'), { sceneItems } = await request('GetSceneItemList', { sceneName: scene })
-  const ours = []
-  for (const { inputName, inputKind } of inputs) if (inputKind === 'browser_source') {
-    const link = (await request('GetInputSettings', { inputName })).inputSettings.url
-    if (overlayOf(link)) ours.push({ name: inputName, link, here: sceneItems.some(item => item.sourceName === inputName) })
-  }
+  const ours = (await overlaySources(request, inputs)).map(o => ({ ...o, here: sceneItems.some(item => item.sourceName === o.name) }))
   const same = ours.find(o => o.link === url && o.here) ?? ours.find(o => o.link === url)
   if (same?.here) return `The overlay is already in the OBS scene ${scene}.`
   const other = ours.find(o => o.here)

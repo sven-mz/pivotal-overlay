@@ -3,7 +3,8 @@ import net from 'node:net'
 import { programs } from './station.js'
 
 export const isPort = port => Number.isInteger(port) && port >= 1024 && port <= 65535
-const listens = port => new Promise(done => {
+/** Whether a program on this PC takes connections there. */
+export const listens = port => new Promise(done => {
   const socket = net.connect({ host: '127.0.0.1', port, timeout: 1000 })
   const end = open => { socket.destroy(); done(open) }
   socket.on('connect', () => end(true)).on('error', () => end(false)).on('timeout', () => end(false))
