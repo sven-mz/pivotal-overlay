@@ -69,6 +69,8 @@ export interface Game {
   /** Every kill of this map in finished rounds: round, team 1 or 2 that got it, 1 for the first kill of the round, then x, y and z of the victim.
    *  Missing during warmup and while a round is live. */
   kills?: number[][];
+  /** Steam IDs of the players who are talking, also dead ones. Missing without a source for the voice chat, and CS2 is none. */
+  speaking?: string[];
 }
 export interface HudState {
   api: 1;
