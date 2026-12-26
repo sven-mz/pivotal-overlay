@@ -4,7 +4,7 @@ import db from '../database/schema';
 import { changedError, changedSince, goneError } from '../database/changed';
 import { playback } from '../recorder';
 import { hudSettings } from '../database/hudTemplates';
-import { freeKeys } from '../stations';
+import { observerKeys } from '../observerKeys';
 
 const router = Router();
 
@@ -236,7 +236,7 @@ router.delete('/:id', (req: Request, res: Response) => {
         db.prepare("SELECT 1 FROM matches WHERE id = ? AND status = 'live'").get(req.params.id))
       return res.status(409).json({ error: 'This match is live by now. Check it and delete it again.' });
     // Which station has its keys is deleted with it.
-    freeKeys(String(req.params.id));
+    observerKeys.leave(String(req.params.id));
     db.prepare('DELETE FROM matches WHERE id = ?').run(req.params.id);
     res.status(204).send();
   } catch (error: any) {

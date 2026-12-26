@@ -1,8 +1,9 @@
 import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
-import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,freeSlots,keysLeft,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {seat,absent,forgetAbsent,serverSeries,type Absent,safeName,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {KeysError,observerKeys} from './observerKeys';
 import {onAir,pickCurrent} from './current';
-import {accept,heard,installStations,stationByToken,stationAppRouter,freeKeys,hasStation,keysComing,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
+import {accept,installStations,stationByToken,stationAppRouter,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
 import broadcastRouter from './routes/broadcast';
@@ -16,6 +17,8 @@ import cors from 'cors';
 import path from 'path';
 import { initializeDatabase } from './database/schema';
 import db from './database/schema';
+import {matchExists,matchName} from './database/matches';
+import {StationLink} from './stationLink';
 import teamsRouter from './routes/teams';
 import playersRouter from './routes/players';
 import matchesRouter from './routes/matches';
@@ -41,7 +44,7 @@ backupAtStart(db);
 // Initialize database
 initializeDatabase();
 installProduction();
-installObserver();
+observerKeys.install();
 installStations();
 installStreams();
 // Only the standard database owns the files in the old folders.
@@ -91,7 +94,7 @@ app.use('/api',(req,res,next)=>{
   if(!['GET','HEAD'].includes(req.method) && !/^\/(director|gsi|playback|station-app)(\/|$)/.test(req.path)){
     res.on('finish',()=>{
       if(res.statusCode<300) for(const [client,id] of subscriptions) {
-        if(!exists.get(id)) {
+        if(!matchExists(id)) {
           latest.delete(id); programs.delete(id); forget(id);client.close(1008,'Match deleted');
         } else if(roles.has(client) && client.readyState===WebSocket.OPEN) client.send('{"refresh":true}');
       }
@@ -138,12 +141,11 @@ const impressions=new Map<string,number>();
 const subscriptions = new Map<WebSocket, string>();
 /** Outputs on the fixed OBS link, which goes from match to match on its own. */
 const follows = new WeakSet<WebSocket>();
-const exists = db.prepare('SELECT 1 FROM matches WHERE id=?');
 
 wss.on('connection', (ws, request) => {
   ws.on('error', () => ws.terminate());
   const id = new URLSearchParams(request.url?.split('?')[1]).get('matchId');
-  if (!id || !exists.get(id) || !trusted(request.headers)) {
+  if (!id || !matchExists(id) || !trusted(request.headers)) {
     ws.close(1008, 'Invalid match or origin');
     return;
   }
@@ -186,14 +188,14 @@ function outgoing(id:string) {
 }
 // Fixed number keys for the observer. Saved only once CS2 has accepted them, so the HUD never shows keys that do something else.
 app.get('/api/director/:id/slots',(req,res)=>{
-  if(!exists.get(req.params.id)) return res.sendStatus(404);
-  return res.json(fixedSlots(req.params.id));
+  if(!matchExists(req.params.id)) return res.sendStatus(404);
+  return res.json(observerKeys.slots(req.params.id));
 });
 /** Recording of the raw game data, for real test data and to play a match again. */
 app.get('/api/director/:id/recording',(req,res)=>res.set('Cache-Control','no-store').json(recordingStatus(req.params.id)));
 app.put('/api/director/:id/recording',async(req,res)=>{
   const id=req.params.id;
-  if(!exists.get(id)) return res.sendStatus(404);
+  if(!matchExists(id)) return res.sendStatus(404);
   if(typeof req.body?.on!=='boolean') return res.sendStatus(400);
   if(id===playback.id) return res.status(409).json({error:'This match is played from a recording already.'});
   try{res.json(req.body.on?startRecording(id):await stopRecording(id));}
@@ -202,7 +204,7 @@ app.put('/api/director/:id/recording',async(req,res)=>{
 /** The Director tells what OBS does, because only the PC with OBS can ask it. */
 app.put('/api/director/:id/obs',(req,res)=>{
   const {stream,record}=req.body||{};
-  if(!exists.get(req.params.id)) return res.sendStatus(404);
+  if(!matchExists(req.params.id)) return res.sendStatus(404);
   if(typeof stream!=='boolean'||typeof record!=='boolean') return res.sendStatus(400);
   reportObs(req.params.id,stream,record);
   return res.sendStatus(204);
@@ -234,18 +236,15 @@ app.delete('/api/recordings/:file',(req,res)=>{
   try{fs.unlinkSync(path.join(recordingsDir,found.file));return res.sendStatus(204);}
   catch(error){console.error('Deleting a recording',error);return res.status(500).json({error:'The recording could not be deleted.'});}
 });
-/** Matches whose keys are on their way to CS2. */
-const binding=new Set<string>();
-const byKey=(slots:unknown)=>JSON.stringify(Object.entries(slots??{}).sort(([a],[b])=>a<b?-1:1));
 app.put('/api/director/:id/slots',async(req,res)=>{
   const id=req.params.id;
-  if(!exists.get(id)) return res.sendStatus(404);
+  if(!matchExists(id)) return res.sendStatus(404);
   const {slots,port,was}=req.body||{};
   if(!slots||typeof slots!=='object'||!Number.isInteger(port)||port<1024||port>65535) return res.status(400).json({error:'Use a console port from 1024 to 65535.'});
   const entries=Object.entries(slots) as [string,number][];
   if(entries.some(([,k])=>!Number.isInteger(k)||k<0||k>9)||new Set(entries.map(([,k])=>k)).size!==entries.length)
     return res.status(400).json({error:'Use every key from 0 to 9 once at most.'});
-  if(binding.has(id)||was!==undefined&&byKey(was)!==byKey(fixedSlots(id))) return res.status(409).json({error:'Somebody else just changed the keys. Check them and try again.'});
+  if(observerKeys.changed(id,was)) return res.status(409).json({error:'Somebody else just changed the keys. Check them and try again.'});
   const live=JSON.parse(latest.get(id)||'{}').allplayers||{};
   const names:Record<number,string>={};
   for(const [steam,k] of entries){
@@ -254,27 +253,11 @@ app.put('/api/director/:id/slots',async(req,res)=>{
     if(!safeName(name)) return res.status(409).json({error:'The name '+name+' cannot be used in the CS2 console. Leave this player out or have the name changed.'});
     names[k]=name;
   }
-  const station=stationForKeys(id,!entries.length);
-  // Releasing always frees the HUD, even when CS2 is already closed.
-  if(!entries.length) freeSlots(id);
-  binding.add(id);
-  try{await (station?stationConsole(station,port,names):sendConsole(port,keyCommands(names)));}
-  catch{
-    // Nobody can release the keys on a station that no longer exists.
-    if(!entries.length&&station&&!hasStation(station.id)) saveSlots(id,{});
-    return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
-      :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed. Release them again once it runs.'});
+  try{await (entries.length?observerKeys.apply(id,slots,names,port):observerKeys.release(id,port));}
+  catch(error){
+    if(error instanceof KeysError) return res.status(error.status).json({error:error.message});
+    throw error;
   }
-  finally{binding.delete(id);}
-  // The match was deleted meanwhile, or left the station. Its keys must not stay there for the next one.
-  const gone=!exists.get(id);
-  if(entries.length&&station&&(gone||!hasStation(station.id,id))){
-    if(keysComing(station.id)) {/* Those replace them, and must not be released after that. */}
-    else if(gone) stationConsole(station,port,{}).catch(()=>{});
-    else {saveSlots(id,slots,station.id,port);freeKeys(id);}
-    return res.status(409).json({error:'The match left '+station.name+' meanwhile. The keys there are being released.'});
-  }
-  if(!gone) saveSlots(id,slots,station?.id,port);
   return res.sendStatus(204);
 });
 // The match behind the fixed OBS link.
@@ -292,7 +275,7 @@ app.get('/api/diagnostics/:id',(req,res)=>{
     wrong:wrongNow(id),backup:backupError(),
     absent:missing.get(id)?.map(p=>({...p,for:Date.now()-p.since})),
     outputs:[...subscriptions].filter(([ws,key])=>key===id && roles.get(ws)==='output').length,
-    fixed:[...subscriptions.keys()].filter(ws=>follows.has(ws)).length,station:stationOf(id),keysLeft:keysLeft(id)||undefined});
+    fixed:[...subscriptions.keys()].filter(ws=>follows.has(ws)).length,station:stationOf(id),keysLeft:observerKeys.pending(id)||undefined});
 });
 /** CS2 repeats its data every second. A map that is no longer sent is no longer played. */
 const wrong=new Map<string,Wrong&{at:number}>();
@@ -302,7 +285,7 @@ const wrongNow=(id:string)=>{
 };
 app.post('/api/recovery/:id',async(req,res)=>{
   const id=req.params.id;
-  if(!exists.get(id)) return res.sendStatus(404);
+  if(!matchExists(id)) return res.sendStatus(404);
   const {action,mapId,a,b}=req.body;
   if(action==='resume'){
     held.delete(id);
@@ -318,7 +301,7 @@ app.post('/api/recovery/:id',async(req,res)=>{
   }
   if(!['reset','restore','reopen'].includes(action) || req.body.confirm!==id) return res.sendStatus(400);
   await backup(db,'recovery');
-  if(!exists.get(id)) return res.sendStatus(404);
+  if(!matchExists(id)) return res.sendStatus(404);
   if(action==='reopen'){
     try{reopen(id,mapId);}catch(e){return res.status(409).json({error:(e as Error).message});}
     drop(id);
@@ -352,7 +335,7 @@ function resultChanged(id:string,row:number,was?:Shown) {
 }
 app.put('/api/matches/:id/maps/:mapId/result',(req,res)=>{
   const id=req.params.id;
-  if(!exists.get(id)) return res.sendStatus(404);
+  if(!matchExists(id)) return res.sendStatus(404);
   const {winner,score1=0,score2=0,was}=req.body||{};
   if(![1,2,null].includes(winner)||![score1,score2].every(n=>Number.isInteger(n)&&n>=0&&n<=999))
     return res.status(400).json({error:'Choose a winner and scores from 0 to 999.'});
@@ -406,7 +389,7 @@ app.post('/api/director/unlock', (_req,res) => res.sendStatus(204));
 
 app.patch('/api/director/:id', (req,res) => {
   const id = req.params.id;
-  if (!exists.get(id)) return res.sendStatus(404);
+  if (!matchExists(id)) return res.sendStatus(404);
   const patch = req.body;
   if (!patch || !Object.keys(patch).length) return res.sendStatus(400);
   const map=JSON.parse(latest.get(id)||'{}').map;
@@ -430,7 +413,7 @@ function tokenFor(id: string) {
 }
 app.post('/api/gsi/token/:id', (req, res) => {
   const id = req.params.id;
-  if (!exists.get(id)) return res.sendStatus(404);
+  if (!matchExists(id)) return res.sendStatus(404);
   return res.set('Cache-Control', 'no-store').json({token:tokenFor(id)});
 });
 function sendConfig(req:Request, res:Response, token:string) {
@@ -440,7 +423,7 @@ function sendConfig(req:Request, res:Response, token:string) {
 }
 app.post('/api/gsi/config/:id', (req, res) => {
   const id = req.params.id;
-  return exists.get(id) ? sendConfig(req, res, tokenFor(id)) : res.sendStatus(404);
+  return matchExists(id) ? sendConfig(req, res, tokenFor(id)) : res.sendStatus(404);
 });
 /** The match that gets the data sent with a token. */
 const matchOf = (token:string) => (db.prepare('SELECT match_id FROM gsi_tokens WHERE token=? UNION ALL SELECT match_id FROM stations WHERE token=?').pluck().get(token,token) ?? null) as string|null;
@@ -450,8 +433,7 @@ function losesData(file:string, token:string) {
   try { old = /"token"\s+"([^"]+)"/.exec(fs.readFileSync(file,'utf8'))?.[1] ?? ''; } catch {/* Nothing is installed yet. */}
   const id = old && old!==token ? matchOf(old) : null;
   if (!id || id===matchOf(token) || id===playback.id) return undefined;
-  return db.prepare(`SELECT a.name||' vs '||b.name FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id
-    WHERE m.id=? AND m.status='live'`).pluck().get(id) as string|undefined;
+  return matchName(id,'live');
 }
 /** Writes a config into CS2 on the PC that runs this server. */
 function installConfig(req:Request, res:Response, token:string) {
@@ -471,7 +453,7 @@ function installConfig(req:Request, res:Response, token:string) {
 }
 app.post('/api/gsi/install/:id', (req, res) => {
   const id = req.params.id;
-  return exists.get(id) ? installConfig(req, res, tokenFor(id)) : res.sendStatus(404);
+  return matchExists(id) ? installConfig(req, res, tokenFor(id)) : res.sendStatus(404);
 });
 /** The configs that hide and restore the HUD of CS2, for a PC this server cannot write to. */
 app.get('/api/gsi/hud/:name', (req, res) => {
@@ -488,7 +470,7 @@ app.post('/api/gsi', (req, res) => {
   const match = db.prepare('SELECT match_id FROM gsi_tokens WHERE token=?').get(token) as {match_id:string} | undefined;
   const station = match ? undefined : stationByToken(token);
   if (!match && !station) return res.sendStatus(401);
-  if (station) heard(station);
+  if (station) StationLink.of(station.id).gameArrived();
   const id = match?.match_id ?? station?.match_id;
   if (!id) return res.sendStatus(204);
   // The match that plays a recording takes no other data.
@@ -572,7 +554,7 @@ app.use('/api/playback',playbackRouter({
 }));
 
 app.get('/api/gsi/state/:id', (req, res) => {
-  if (!exists.get(req.params.id)) return res.sendStatus(404);
+  if (!matchExists(req.params.id)) return res.sendStatus(404);
   res.type('json').send(latest.get(req.params.id) || '{}');
 });
 

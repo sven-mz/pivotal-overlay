@@ -53,25 +53,25 @@ test('a code pairs one app, which only gets what belongs to its station',async()
   assert.equal((await failing).status,502);
 
   // Keys stay with the station that got them, also when another match comes to it.
-  const {saveSlots,fixedSlots} = require('../dist/cs2');
+  const {observerKeys:keysOf} = require('../dist/observerKeys');
   const next = async () => { let job; while (!(job=(await (await poll(paired.secret)).json()).job)) await new Promise(r=>setTimeout(r,20)); return job; };
-  saveSlots('m1',{x:1},id,2021);
+  keysOf.save('m1',{x:1},id,2021);
   await admin('/stations/'+id,{match_id:null},'PATCH');
   const freed = await next();
   assert.deepEqual([freed.port,freed.names],[2021,{}]); assert.notEqual(freed.id,job.id);
   await poll(paired.secret,{done:{id:freed.id,error:'closed'}});
-  assert.deepEqual(fixedSlots('m1'),{x:1});
+  assert.deepEqual(keysOf.slots('m1'),{x:1});
   const byHand = admin('/director/m1/slots',{port:2021,slots:{}},'PUT');
   await poll(paired.secret,{done:{id:(await next()).id}});
   assert.equal((await byHand).status,204);
-  assert.deepEqual(fixedSlots('m1'),{});
+  assert.deepEqual(keysOf.slots('m1'),{});
 
   assert.equal((await admin(`/stations/${id}/pair`,{},'DELETE')).status,204);
   assert.equal((await poll(paired.secret)).status,401);
   assert.equal((await station(id)).app,null);
 });
 test('keys never stay behind on a station',async()=>{
-  const {saveSlots,fixedSlots,keysAt} = require('../dist/cs2');
+  const {observerKeys:keysOf} = require('../dist/observerKeys');
   const pair = async () => {
     const {id} = await (await admin('/stations')).json(), {code} = await (await admin(`/stations/${id}/pair`)).json();
     const {secret} = await (await app('/station-app/pair',{code})).json();
@@ -85,21 +85,21 @@ test('keys never stay behind on a station',async()=>{
   const a = await pair(), b = await pair();
 
   // A release that failed can be tried again, and still goes to the same station.
-  await a.put('k1'); saveSlots('k1',{x:1},a.id,2020);
+  await a.put('k1'); keysOf.save('k1',{x:1},a.id,2020);
   const failed = slots('k1',{}); await a.done('closed');
   assert.equal((await failed).status,502);
-  assert.deepEqual(fixedSlots('k1'),{}); assert.equal(await left('k1'),true);
+  assert.deepEqual(keysOf.slots('k1'),{}); assert.equal(await left('k1'),true);
   await a.put(null); await a.done('closed');
   const again = slots('k1',{}); await a.done();
   assert.equal((await again).status,204);
-  assert.equal(keysAt('k1'),undefined); assert.equal(await left('k1'),undefined);
+  assert.equal(await left('k1'),undefined);
 
   // The old station answers after the match got keys on the next one.
-  await a.put('k1'); saveSlots('k1',{x:1},a.id,2020);
+  await a.put('k1'); keysOf.save('k1',{x:1},a.id,2020);
   await a.put(null); await b.put('k1'); await a.next();
-  saveSlots('k1',{y:2},b.id,2020);
+  keysOf.save('k1',{y:2},b.id,2020);
   await a.done(); await new Promise(r=>setTimeout(r,20));
-  assert.deepEqual(fixedSlots('k1'),{y:2});
+  assert.deepEqual(keysOf.slots('k1'),{y:2});
 
   // A deleted match gives its keys back.
   assert.equal((await admin('/matches/k1',{},'DELETE')).status,204);
@@ -118,7 +118,7 @@ test('keys never stay behind on a station',async()=>{
   assert.equal((await late).status,409);
   assert.deepEqual((await a.done()).names,{});
   await new Promise(r=>setTimeout(r,20));
-  assert.equal(keysAt('k2'),undefined);
+  assert.deepEqual(keysOf.slots('k2'),{}); assert.equal(await left('k2'),undefined);
   db.exec("DELETE FROM matches WHERE id IN ('k2','k3')");
 });
 test('trying out codes makes the shown one useless',async()=>{
