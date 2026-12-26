@@ -94,4 +94,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: gh run download "$GITHUB_RUN_ID" --name release --dir release
-      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --verify-tag
+      # A tag that was made on the website comes with its release.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --verify-tag; fi
