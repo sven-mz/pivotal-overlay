@@ -6,6 +6,10 @@ export const inApp = navigator.userAgent.includes('Electron/');
 /** What the app offers to its pages. */
 export const desktopApp = typeof window === 'undefined' ? undefined : (window as { desktopApp?: {
   settings: () => void;
+  /** Adds the overlay of a match, or `live`, to the OBS of this PC. Resolves to what was done or went wrong. */
+  addToObs?: (id: string) => Promise<{ ok: boolean; text: string } | undefined>;
+  /** How to reach the OBS of this PC, or why that is not possible. */
+  obsLogin?: () => Promise<{ port: number; password: string } | string | undefined>;
   /** Takes these keys, given as action and key, in place of the ones before. Resolves to the actions whose key was not free. */
   hotkeys: (keys: [string, string][]) => Promise<string[] | undefined>;
   onHotkey: (perform: (action: string) => void) => () => void;

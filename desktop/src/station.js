@@ -15,7 +15,7 @@ const run = (command, args) => new Promise(done => execFile(command, args, { win
 const windows = process.platform === 'win32'
 
 /** The programs that run, by the name of their file, with their process ID. */
-async function programs() {
+export async function programs() {
   const lines = (await run(...windows ? ['tasklist', ['/FO', 'CSV', '/NH']] : ['ps', ['-eo', 'comm=,pid=']])).split('\n')
   return new Map(lines.map(line => windows ? /^"([^"]*)","(\d+)"/.exec(line) : /^(.+?)\s+(\d+)\s*$/.exec(line)).filter(Boolean).map(([, name, pid]) => [name.toLowerCase(), Number(pid)]))
 }

@@ -38,6 +38,15 @@ jobs:
         run: npm version $env:GITHUB_REF_NAME.Substring(1) --no-git-tag-version --allow-same-version
       - run: npm run dist
         working-directory: desktop
+      - run: node --test desktop/test/obs.test.mjs
+      - name: Get OBS to try out its setup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 31.1.2 --repo obsproject/obs-studio --pattern 'OBS-Studio-*-Windows-x64.zip' --output obs.zip
+          Expand-Archive obs.zip "$env:RUNNER_TEMP\obs"
+          "OBS_FOLDER=$env:RUNNER_TEMP\obs" >> $env:GITHUB_ENV
       - name: Build an older version to update from
         working-directory: desktop
         run: npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=dist/old'

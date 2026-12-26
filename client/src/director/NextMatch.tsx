@@ -2,6 +2,7 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {Check} from 'lucide-react';
 import {Button} from '@/components/ui/button';
+import {AddToObs} from '@/components/admin/add-to-obs';
 import {InstallConfig} from '@/components/admin/install-config';
 import {TeamLogo} from '@/components/admin/page';
 import {useMatchActions} from '@/hooks/useMatchActions';
@@ -45,6 +46,7 @@ export default function NextMatch({match,after=[]}:{match:Match;after?:Match[]})
       <Step done={ready} title="Teams and veto" note={!veto?'Checking':ready?`All ${veto.all} maps are set`:`${veto.set} of ${veto.all} maps are set`}>
         <Button asChild variant="outline" size="sm"><Link to={'/admin/matches/'+match.id+'/edit'}>Edit</Link></Button></Step>
       <Step done={obs.ok} title="OBS overlay" note={obs.note}>
+        <AddToObs id={match.id} size="sm"/>
         <Button variant="outline" size="sm" onClick={()=>copyOverlay(match.id)}>Copy link</Button></Step>
       <Step done={data.ok} title="CS2 data" note={data.note}>
         {health?.station?<Button asChild variant="outline" size="sm"><Link to="/admin/stations">Stations</Link></Button>:<><Button variant="outline" size="sm" onClick={()=>saveConfig(match)}>Download</Button>

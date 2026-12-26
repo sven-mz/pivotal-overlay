@@ -100,4 +100,23 @@ assert.ok(existsSync(path.join(cfg, 'gamestate_integration_pivotaloverlay.cfg'))
 game.kill()
 await until('the end of the game', async () => { const { app } = await api('/' + id, 'GET'); return app.online && !app.cs2 && !app.restart })
 console.log('The station works')
+
+// A real OBS whose WebSocket server is still off. The app turns it on while OBS is closed.
+const obs = path.join(process.env.APPDATA, 'obs-studio'), bin = path.join(process.env.OBS_FOLDER, 'bin/64bit')
+mkdirSync(path.join(obs, 'plugin_config/obs-websocket'), { recursive: true })
+writeFileSync(path.join(obs, 'plugin_config/obs-websocket/config.json'), JSON.stringify({ alerts_enabled: false, auth_required: true, first_load: false, server_enabled: false, server_password: 'a password', server_port: 4455 }))
+// Without this, OBS starts with its wizard.
+for (const name of ['global.ini', 'user.ini']) writeFileSync(path.join(obs, name), '[General]\nFirstRun=true\nEnableAutoUpdates=false\n')
+const press = async () => {
+  await page.click('#add-obs')
+  await page.waitForSelector('#add-obs:enabled')
+  return page.textContent('#note')
+}
+assert.equal(await press(), 'Start OBS, then try again.')
+spawn(path.join(bin, 'obs64.exe'), ['--minimize-to-tray', '--disable-shutdown-check', '--disable-updater'], { cwd: bin, stdio: 'ignore' })
+let answer
+try { await until('OBS', async () => /^The overlay is now in the OBS scene/.test(answer = await press()), 90) } finally { console.log(answer) }
+answer = await press()
+console.log(answer)
+assert.match(answer, /^The overlay is already in the OBS scene/)
 process.exit()

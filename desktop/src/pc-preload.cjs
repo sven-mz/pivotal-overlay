@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('pc', {
   pair: (address, code) => ipcRenderer.invoke('pc:pair', address, code),
   unpair: () => ipcRenderer.invoke('pc:unpair'),
   copy: what => ipcRenderer.invoke('pc:copy', what),
+  addToObs: () => ipcRenderer.invoke('pc:obs'),
   update: () => ipcRenderer.invoke('pc:update'),
   onChange: show => ipcRenderer.on('pc', (_event, state) => show(state)),
 })

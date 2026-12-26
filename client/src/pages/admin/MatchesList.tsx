@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useLive } from '@/contexts/LiveContext';
 import { useOutput } from '@/director/useOutput';
+import { AddToObs } from '@/components/admin/add-to-obs';
 import { deleteWarning, useMatchActions } from '@/hooks/useMatchActions';
 import { useSearch, useTable } from '@/hooks/useTable';
 import { formatMatchDate, parseServerDate, upcomingOf } from '@/lib/dates';
@@ -149,6 +150,7 @@ export default function MatchesList() {
           </div>
           <div className="flex gap-2">
             <Button asChild variant="outline" size="sm"><Link to="/overlay/live" target="_blank">Open overlay</Link></Button>
+            <AddToObs id="live" size="sm" />
             <Button variant="outline" size="sm" onClick={() => copyOverlay('live')}>Copy OBS link</Button>
           </div>
         </Band>

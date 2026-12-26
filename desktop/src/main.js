@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Server } from './server.js'
 import { Station } from './station.js'
 import { Updates } from './updates.js'
@@ -262,6 +263,24 @@ ipcMain.handle('hotkeys', (event, keys) => {
     } catch { return true }
   }).map(([action]) => action)
 })
+/** Adds an overlay link to the OBS of this PC. Resolves to what was done, or to nothing if the user decided against it. */
+async function addToObs(url, parent) {
+  try {
+    const login = await obsLogin()
+    return { ok: true, text: await withObs(login, request => addOverlay(request, url, async scene => (await dialog.showMessageBox(parent, { type: 'question',
+      message: `Replace the overlay in the OBS scene ${scene}?`, detail: 'It has the link of another match or station. If OBS is streaming this scene, the change is on air at once.',
+      buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })).response === 0)) }
+  } catch (error) { return { ok: false, text: error.message } }
+}
+ipcMain.handle('obs:add', (event, id) => {
+  if (!isOwn(event.senderFrame?.url) || !/^[\w-]+$/.test(id)) return
+  return addToObs(origin() + '/overlay/' + id, BrowserWindow.fromWebContents(event.sender))
+})
+/** For the Director, which talks to OBS itself. */
+ipcMain.handle('obs:login', async event => {
+  if (!isOwn(event.senderFrame?.url)) return
+  try { return await obsLogin() } catch (error) { return error.message }
+})
 ipcMain.on('open-settings', event => { if (event.senderFrame && isOwn(event.senderFrame.url)) openSettings() })
 const fromSettings = work => (event, ...args) => { if (event.sender === settingsWin?.webContents) return work(...args) }
 ipcMain.handle('settings:get', fromSettings(() => ({ ...settings, addresses: addresses(), version: app.getVersion(), update: updates.label })))
@@ -296,6 +315,10 @@ ipcMain.handle('pc:unpair', fromPc(() => {
 ipcMain.handle('pc:copy', fromPc(what => {
   const { server, id } = settings.station ?? {}
   if (server) clipboard.writeText(server + (what === 'dock' ? '/director/dock/station/' : '/overlay/station/') + id)
+}))
+ipcMain.handle('pc:obs', fromPc(() => {
+  const { server, id } = settings.station ?? {}
+  return server && addToObs(server + '/overlay/station/' + id, pcWin)
 }))
 ipcMain.handle('pc:update', fromPc(() => updates.click()))
 ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {

@@ -26,6 +26,13 @@ $('main').onclick = () => window.pc.choose('main')
 $('station').onclick = () => window.pc.choose('station')
 $('switch').onclick = () => window.pc.choose('main')
 $('unpair').onclick = () => window.pc.unpair()
+$('add-obs').onclick = async () => {
+  $('add-obs').disabled = true
+  say('Asking OBS')
+  const { ok, text } = await window.pc.addToObs() ?? {}
+  say(text ?? '', !ok)
+  $('add-obs').disabled = false
+}
 $('update').onclick = () => window.pc.update()
 for (const what of ['overlay', 'dock']) $('copy-' + what).onclick = async () => { await window.pc.copy(what); say('Copied') }
 $('form').onsubmit = async event => {
