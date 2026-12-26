@@ -8,6 +8,11 @@ on:
     branches: ['**']
     paths: ['desktop/**', '.github/workflows/desktop.yml']
 
+# A newer push replaces a build that still runs.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
