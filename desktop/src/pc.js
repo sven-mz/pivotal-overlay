@@ -5,17 +5,16 @@ function line(id, text, bad) {
   $(id).className = bad ? 'bad' : ''
 }
 
-function show({ mode, paired, removed, server, station, pc, version, update }) {
+function show({ mode, paired, server, station, pc, version, update }) {
   $('choose').hidden = !!mode
   $('pair').hidden = mode !== 'station' || paired
   $('status').hidden = !paired
   $('foot').hidden = !mode
   $('version').textContent = version
   $('update').textContent = update
-  if (removed) say('The main PC disconnected this station. Get a new code there.', true)
   if (!paired) return
   $('name').textContent = station.name
-  line('server', station.online ? 'Connected' : `No answer from ${server.replace('http://', '')}`, !station.online)
+  line('server', station.online ? 'Connected' : station.unknown ? 'Does not know this station. Choose Disconnect and pair it again if that stays.' : `No answer from ${server.replace('http://', '')}`, !station.online)
   line('match', station.online ? station.match || 'None chosen on the main PC' : 'Unknown')
   const fresh = station.age !== null && station.age <= 6000
   line('data', !station.online ? 'Unknown' : fresh ? 'Arrives on the main PC' : 'None', station.online && station.live && !fresh)

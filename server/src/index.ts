@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
-import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,bindCommands,defaultBinds,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
-import {pickCurrent} from './current';
-import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationOf,stationSettings,stationsRouter} from './stations';
+import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {onAir,pickCurrent} from './current';
+import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
 import broadcastRouter from './routes/broadcast';
@@ -232,16 +232,15 @@ app.put('/api/director/:id/slots',async(req,res)=>{
     if(!safeName(name)) return res.status(409).json({error:'The name '+name+' cannot be used in the CS2 console. Leave this player out or have the name changed.'});
     names[k]=name;
   }
+  const station=stationForKeys(id,!entries.length);
   // Releasing always frees the HUD, even when CS2 is already closed.
   if(!entries.length) saveSlots(id,{});
   binding.add(id);
-  const lines=entries.length?[...defaultBinds(),...bindCommands(names)]:defaultBinds();
-  const station=stationConsole(id,port,lines);
-  try{await (station?station.done:sendConsole(port,lines));}
+  try{await (station?stationConsole(station,port,names):sendConsole(port,keyCommands(names)));}
   catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
     :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed.'});}
   finally{binding.delete(id);}
-  if(entries.length) saveSlots(id,slots);
+  if(entries.length) saveSlots(id,slots,station?.id,port);
   return res.sendStatus(204);
 });
 // The match behind the fixed OBS link.
@@ -445,7 +444,7 @@ app.get('/api/gsi/hud/:name', (req, res) => {
   const name = req.params.name;
   return Object.keys(hudConfigs).includes(name) ? res.attachment(name).type('text').send(hudConfigs[name]) : res.sendStatus(404);
 });
-app.use('/api/station-app', stationAppRouter());
+app.use('/api/station-app', stationAppRouter(id=>onAir({seen,held}).some(m=>m.id===id)));
 app.use('/api/stations', stationsRouter({config:sendConfig,install:installConfig,warning:id=>rejected.get(id),
   changed:(...ids)=>{for(const id of ids)if(id)publish(id,JSON.stringify({director:outgoing(id),sent:Date.now()}));}}));
 
@@ -544,7 +543,7 @@ app.get('/api/gsi/state/:id', (req, res) => {
 });
 
 app.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', instance: process.env.INSTANCE_ID, clients: subscriptions.size, hasGameState: latest.size > 0 });
+  res.json({ status: 'ok', instance: process.env.INSTANCE_ID, live: onAir({seen,held}).map(m=>m.name), clients: subscriptions.size, hasGameState: latest.size > 0 });
 });
 
 // The built client. In development Vite serves it, and an old build must not stand in for it.

@@ -2,7 +2,7 @@
 // node test/update.mjs <installed exe>
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -39,16 +39,24 @@ assert.equal(await director.locator('a[title="Back to admin"]').count(), 0)
 /** Clicks the update entry of the menu and answers every question with the first button. */
 const click = live => app.evaluate(async ({ dialog, Menu }, live) => {
   const real = globalThis.fetch, asked = []
-  if (live) globalThis.fetch = async () => ({ json: async () => [{ status: 'live' }] })
+  if (live) globalThis.fetch = async () => ({ json: async () => ({ live: ['A vs B'] }) })
   dialog.showMessageBox = async options => { asked.push(options.message); return { response: 0 } }
   Menu.getApplicationMenu().getMenuItemById('update').click()
-  await new Promise(done => setTimeout(done, 300))
+  await new Promise(done => setTimeout(done, 1500))
   globalThis.fetch = real
   return asked
 }, live)
 await until('the download', () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('update').label.startsWith('Restart to update')))
-assert.deepEqual(await click(true), ['A match is live.'])
+assert.deepEqual(await click(true), ['A vs B is live.'])
 assert.equal(JSON.parse(readFileSync(state, 'utf8')).pid, before.pid)
+
+
+// An installer that is gone must not take the overlay with it.
+const pending = path.join(process.env.LOCALAPPDATA, 'pivotal-overlay-test/pending')
+for (const name of readdirSync(pending)) if (name.endsWith('.exe')) rmSync(path.join(pending, name))
+assert.equal((await click(false)).at(-1), 'The downloaded update is gone.')
+assert.equal(JSON.parse(readFileSync(state, 'utf8')).pid, before.pid)
+await until('the second download', () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('update').label.startsWith('Restart to update')))
 
 await click(false).catch(() => { /* The app quits before it can answer. */ })
 await until('the new version', async () => {

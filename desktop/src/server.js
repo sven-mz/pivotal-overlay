@@ -17,6 +17,8 @@ export class Server {
     /** Restarts after a crash, so a server that keeps crashing is reported. */
     this.crashes = []
     this.wanted = false
+    /** Whether a process was started that has not answered yet. */
+    this.launching = false
   }
 
   async health(port) {
@@ -28,7 +30,10 @@ export class Server {
     clearInterval(this.watch)
     const old = this.saved()
     // The process ID may belong to another program by now, so only the answer of the server itself counts.
-    if (old && alive(old.pid) && (await this.health(old.port))?.instance === old.instance) {
+    let answer
+    // It may have been left in the middle of its start.
+    for (const end = Date.now() + 10000; old && alive(old.pid) && !(answer = await this.health(old.port)) && Date.now() < end;) await wait(300)
+    if (answer && answer.instance === old.instance) {
       this.pid = old.pid
       if (old.version !== this.version || old.settings !== JSON.stringify(settings)) await this.stop()
     } else this.pid = undefined
@@ -42,6 +47,11 @@ export class Server {
   }
 
   async launch(settings) {
+    this.launching = true
+    try { await this.spawn(settings) } finally { this.launching = false }
+  }
+
+  async spawn(settings) {
     const { port, network, key } = settings
     mkdirSync(this.data, { recursive: true })
     try { if (statSync(this.log).size > 5e6) renameSync(this.log, this.log + '.old') } catch { /* There is no log yet. */ }
@@ -59,14 +69,20 @@ export class Server {
     child.on('exit', () => { ended = true })
     child.on('error', () => { ended = true })
     child.unref()
+    // Known from the first moment, so that Quit and the next start of the app find it.
+    const pid = this.pid = child.pid
+    writeFileSync(this.state, JSON.stringify({ pid, port, instance, version: this.version, settings: JSON.stringify(settings) }), { mode: 0o600 })
     // The first start fills the database, which can take a while on a slow disk.
     for (const end = Date.now() + 30000; !ended && Date.now() < end; await wait(150)) {
-      if ((await this.health(port))?.instance !== instance) continue
-      this.pid = child.pid
-      writeFileSync(this.state, JSON.stringify({ pid: child.pid, port, instance, version: this.version, settings: JSON.stringify(settings) }), { mode: 0o600 })
-      return
+      const up = (await this.health(port))?.instance === instance
+      if (this.pid !== pid) break
+      if (up) return
     }
+    // Stopped on purpose meanwhile, which is no failure.
+    if (this.pid !== pid) throw Object.assign(Error('The start was stopped.'), { stopped: true })
     if (!ended) child.kill()
+    this.pid = undefined
+    rmSync(this.state, { force: true })
     throw Error(ended ? `The server stopped at the start. Another program may already use port ${port}.` : 'The server does not answer.')
   }
 
@@ -77,17 +93,19 @@ export class Server {
       if (this.crashes.length > 5) throw Error('The server keeps stopping.')
       await this.launch(this.settings)
       this.wanted = true
-    } catch (error) { this.onDown(error) }
+    } catch (error) { if (!error.stopped) this.onDown(error) }
   }
 
   async stop() {
     this.wanted = false
     clearInterval(this.watch)
-    if (this.pid && alive(this.pid)) {
-      process.kill(this.pid)
-      for (let i = 0; i < 50 && alive(this.pid); i++) await wait(100)
-    }
+    const { pid } = this
     this.pid = undefined
+    if (!pid) return
+    if (alive(pid)) {
+      process.kill(pid)
+      for (let i = 0; i < 50 && alive(pid); i++) await wait(100)
+    }
     rmSync(this.state, { force: true })
   }
 }

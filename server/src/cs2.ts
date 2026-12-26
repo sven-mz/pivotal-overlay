@@ -1,6 +1,6 @@
 import db from './database/schema';
 
-export {configName,hudConfigs,findCs2,sendConsole} from './thisPc';
+export {configName,hudConfigs,gsiConfig,findCs2,safeName,sendConsole,keyCommands} from './thisPc';
 
 /* ---------- Players in the game data: coaches and spectator keys ---------- */
 
@@ -9,16 +9,25 @@ type Players = Record<string,Live>;
 
 export function installObserver() {
   db.exec(`CREATE TABLE IF NOT EXISTS observer_slots (
-    match_id TEXT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE, slots TEXT NOT NULL)`);
+    match_id TEXT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE, slots TEXT NOT NULL, station INTEGER, port INTEGER)`);
+  const columns = (db.pragma('table_info(observer_slots)') as {name:string}[]).map(c=>c.name);
+  for (const column of ['station','port']) if (!columns.includes(column)) db.exec(`ALTER TABLE observer_slots ADD COLUMN ${column} INTEGER`);
 }
 /** Steam ID to number key, 0 being the tenth. */
 export function fixedSlots(id:string):Record<string,number> {
   const row = db.prepare('SELECT slots FROM observer_slots WHERE match_id=?').get(id) as {slots:string}|undefined;
   return row ? JSON.parse(row.slots) : {};
 }
-export function saveSlots(id:string,slots:Record<string,number>) {
-  if (Object.keys(slots).length) db.prepare('INSERT OR REPLACE INTO observer_slots VALUES (?,?)').run(id,JSON.stringify(slots));
-  else db.prepare('DELETE FROM observer_slots WHERE match_id=?').run(id);
+/** The station whose CS2 has the keys of a match, null for the PC of the server. Undefined without fixed keys. */
+export const keysAt = (id:string) => db.prepare('SELECT station,port FROM observer_slots WHERE match_id=?').get(id) as {station:number|null;port:number|null}|undefined;
+export function saveSlots(id:string,slots:Record<string,number>,station:number|null=null,port:number|null=null) {
+  db.transaction(()=>{
+    db.prepare('DELETE FROM observer_slots WHERE match_id=?').run(id);
+    if (!Object.keys(slots).length) return;
+    // A CS2 has the keys of one match only.
+    if (station!==null) db.prepare('DELETE FROM observer_slots WHERE station=?').run(station);
+    db.prepare('INSERT INTO observer_slots(match_id,slots,station,port) VALUES (?,?,?,?)').run(id,JSON.stringify(slots),station,port);
+  })();
 }
 
 /** CS2 counts spectator slots from 0, the keys start at 1. A full server shows which of the two arrived:
@@ -87,40 +96,4 @@ export function serverSeries(map:{team_ct?:{matches_won_this_series?:unknown};te
   const ct=Number(map.team_ct?.matches_won_this_series),t=Number(map.team_t?.matches_won_this_series);
   if (!Number.isInteger(ct)||!Number.isInteger(t)||ct<0||t<0||ct+t===0) return null;
   return team1Side==='CT'?[ct,t]:[t,ct];
-}
-
-/* ---------- Number keys in CS2, over its local console port ---------- */
-
-const keys = [1,2,3,4,5,6,7,8,9,0];
-/** Names come from players, so nothing that could start another console command is allowed. */
-export const safeName = (name:unknown):name is string =>
-  typeof name==='string' && name.trim().length>0 && name.length<=64 && !/["';\\\p{Cc}\p{Zl}\p{Zp}]|\/\//u.test(name);
-export function bindCommands(names:Record<number,string>) {
-  return ['spec_usenumberkeys_nobinds false',...keys.flatMap(k=>names[k]===undefined?[]:
-    [`alias pivotal_${k} "spec_player ${names[k]}; spec_mode 1"`,`bind "${k}" "pivotal_${k}"`])];
-}
-export const defaultBinds = () => [...keys.map(k=>`bind "${k}" "slot${k||10}"`),'spec_usenumberkeys_nobinds true'];
-
-/* ---------- Game State Integration config ---------- */
-
-const parts = ['provider','map','map_round_wins','round','player_id','player_state','player_weapons','player_match_stats','allplayers',
-  'allplayers_id','allplayers_state','allplayers_match_stats','allplayers_weapons','allplayers_position','phase_countdowns','allgrenades','bomb'];
-export function gsiConfig(uri:string,token:string) {
-  return `"PivotalOverlay"
-{
-  "uri" "${uri}"
-  "timeout" "0.1"
-  "buffer" "0"
-  "throttle" "0"
-  "heartbeat" "1.0"
-  "data"
-  {
-${parts.map(p=>`    "${p}" "1"`).join('\n')}
-  }
-  "auth"
-  {
-    "token" "${token}"
-  }
-}
-`;
 }

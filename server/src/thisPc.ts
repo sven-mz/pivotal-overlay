@@ -23,6 +23,44 @@ export function sendConsole(port:number,lines:string[]) {
   });
 }
 
+/* ---------- Number keys in CS2, over its local console port ---------- */
+
+const keys = [1,2,3,4,5,6,7,8,9,0];
+/** Names come from players, so nothing that could start another console command is allowed. */
+export const safeName = (name:unknown):name is string =>
+  typeof name==='string' && name.trim().length>0 && name.length<=64 && !/["';\\\p{Cc}\p{Zl}\p{Zp}]|\/\//u.test(name);
+function bindCommands(names:Record<number,string>) {
+  return ['spec_usenumberkeys_nobinds false',...keys.flatMap(k=>names[k]===undefined?[]:
+    [`alias pivotal_${k} "spec_player ${names[k]}; spec_mode 1"`,`bind "${k}" "pivotal_${k}"`])];
+}
+const defaultBinds = () => [...keys.map(k=>`bind "${k}" "slot${k||10}"`),'spec_usenumberkeys_nobinds true'];
+/** Everything the console gets for these names by key. Without names CS2 has its normal keys again. */
+export const keyCommands = (names:Record<number,string>) => Object.keys(names).length ? [...defaultBinds(),...bindCommands(names)] : defaultBinds();
+
+/* ---------- Game State Integration config ---------- */
+
+const parts = ['provider','map','map_round_wins','round','player_id','player_state','player_weapons','player_match_stats','allplayers',
+  'allplayers_id','allplayers_state','allplayers_match_stats','allplayers_weapons','allplayers_position','phase_countdowns','allgrenades','bomb'];
+export function gsiConfig(uri:string,token:string) {
+  return `"PivotalOverlay"
+{
+  "uri" "${uri}"
+  "timeout" "0.1"
+  "buffer" "0"
+  "throttle" "0"
+  "heartbeat" "1.0"
+  "data"
+  {
+${parts.map(p=>`    "${p}" "1"`).join('\n')}
+  }
+  "auth"
+  {
+    "token" "${token}"
+  }
+}
+`;
+}
+
 export const configName = 'gamestate_integration_pivotaloverlay.cfg';
 /** Typed into the CS2 console as `exec hud_off` and `exec hud_on`: the game's own HUD would show below the overlay. */
 export const hudConfigs:Record<string,string> = {

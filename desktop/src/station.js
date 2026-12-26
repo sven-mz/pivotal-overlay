@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 /** "192.168.1.20" and the like as the address of a server, or undefined. */
@@ -11,11 +11,19 @@ export function serverOf(text) {
   } catch { return undefined }
 }
 
-/** The programs that run, by the name of their file. */
-function programs() {
-  const [command, args] = process.platform === 'win32' ? ['tasklist', ['/FO', 'CSV', '/NH']] : ['ps', ['-eo', 'comm']]
-  return new Promise(done => execFile(command, args, { windowsHide: true, maxBuffer: 1e7 }, (_error, out) =>
-    done(new Set((out || '').split('\n').map(line => line.trim().replace(/^"([^"]*)".*/, '$1').toLowerCase())))))
+const run = (command, args) => new Promise(done => execFile(command, args, { windowsHide: true, maxBuffer: 1e7 }, (_error, out) => done(out || '')))
+const windows = process.platform === 'win32'
+
+/** The programs that run, by the name of their file, with their process ID. */
+async function programs() {
+  const lines = (await run(...windows ? ['tasklist', ['/FO', 'CSV', '/NH']] : ['ps', ['-eo', 'comm=,pid=']])).split('\n')
+  return new Map(lines.map(line => windows ? /^"([^"]*)","(\d+)"/.exec(line) : /^(.+?)\s+(\d+)\s*$/.exec(line)).filter(Boolean).map(([, name, pid]) => [name.toLowerCase(), Number(pid)]))
+}
+/** When a program was started, or undefined if the system does not tell. */
+async function startOf(pid) {
+  const out = await run(...windows ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`]]
+    : ['ps', ['-o', 'lstart=', '-p', String(pid)]])
+  return Date.parse(out.trim()) || undefined
 }
 
 /** This PC as a station: it asks the server on the main PC once a second what belongs here. */
@@ -70,26 +78,33 @@ export class Station {
     if (Date.now() - (this.looked ?? 0) < 5000) return
     this.looked = Date.now()
     const found = await programs()
-    this.pc.cs2 = found.has('cs2.exe') || found.has('cs2')
+    const game = found.get('cs2.exe') ?? found.get('cs2')
+    this.pc.cs2 = !!game
+    if (game !== this.game) {
+      this.game = game
+      this.started = undefined
+      // PowerShell is slow, so this is asked once for every start of CS2, and nothing waits for it.
+      if (game) startOf(game).then(at => { if (this.game === game) this.started = at })
+    }
     this.pc.obs = found.has('obs64.exe') || found.has('obs')
-    if (!this.pc.cs2) this.pc.restart = false
   }
 
   async poll(turn) {
     const { server, secret } = this.link, { done } = this
     let reply
     try {
-      const answer = await this.post(server, 'poll', { secret, server, version: this.version, ...this.pc, done })
+      const answer = await this.post(server, 'poll', { secret, version: this.version, ...this.pc, done })
       if (this.turn !== turn) return
-      if (answer.status === 401) { this.stop(); this.removed = true; return this.onChange() }
+      // The right server may come back, so the station keeps its secret and goes on asking.
+      if (answer.status === 401) { this.state = { online: false, unknown: true, name: this.state.name }; return this.onChange() }
       if (!answer.ok) throw Error()
       reply = await answer.json()
     } catch {
-      if (this.turn === turn) { this.state = { ...this.state, online: false }; this.onChange() }
+      if (this.turn === turn) { this.state = { online: false, name: this.state.name }; this.onChange() }
       return
     }
     if (this.done === done) this.done = undefined
-    this.install(reply.files)
+    this.install(server, reply.token)
     if (reply.job && reply.job.id !== this.lastJob) await this.work(reply.job)
     if (this.turn !== turn) return
     this.state = { online: true, name: reply.name, match: reply.match, live: reply.live, age: reply.age }
@@ -97,27 +112,35 @@ export class Station {
   }
 
   /** Sets the keys. The next round tells the main PC how it went. */
-  async work({ id, port, lines }) {
+  async work({ id, port, names }) {
     this.lastJob = id
-    try { await this.tools.sendConsole(port, lines); this.done = { id } } catch { this.done = { id, error: 'CS2 did not answer.' } }
+    const { keyCommands, safeName, sendConsole } = this.tools
+    try {
+      const keys = Object.entries(names)
+      if (!Number.isInteger(port) || port < 1024 || port > 65535 || !keys.every(([key, name]) => /^\d$/.test(key) && safeName(name))) throw Error()
+      await sendConsole(port, keyCommands(names))
+      this.done = { id }
+    } catch { this.done = { id, error: 'CS2 did not answer.' } }
   }
 
-  /** Only the files that Pivotal Overlay has in the CS2 folder, whatever the main PC sends. */
-  install(files) {
+  /** The main PC only sends the token. Everything else in the files comes from this app. */
+  install(server, token) {
     if (!this.folder || !existsSync(this.folder)) {
       if (Date.now() - (this.searched ?? 0) < 15000) return
       this.searched = Date.now()
       this.folder = this.tools.findCs2()
     }
     if (!this.folder) { this.pc.problem = 'CS2 was not found on the station PC.'; return }
+    if (!/^\w{16,128}$/.test(token)) { this.pc.problem = 'The main PC has another version. Update both apps.'; return }
+    const { configName, gsiConfig, hudConfigs } = this.tools, config = path.join(this.folder, configName)
     try {
-      for (const name of [this.tools.configName, ...Object.keys(this.tools.hudConfigs)]) {
-        const file = path.join(this.folder, name), text = files?.[name]
-        if (typeof text !== 'string' || (existsSync(file) && readFileSync(file, 'utf8') === text)) continue
+      for (const [name, text] of Object.entries({ [configName]: gsiConfig(server + '/api/gsi', token), ...hudConfigs })) {
+        const file = path.join(this.folder, name)
+        if (existsSync(file) && readFileSync(file, 'utf8') === text) continue
         writeFileSync(file, text)
-        // CS2 reads this one only at its start.
-        if (name === this.tools.configName && this.pc.cs2) this.pc.restart = true
       }
+      // CS2 reads its config only at the start. The times also tell that after a restart of this app.
+      this.pc.restart = this.pc.cs2 && !!this.started && this.started < statSync(config).mtimeMs
       this.pc.problem = undefined
     } catch { this.pc.problem = 'The CS2 config could not be written on the station PC.' }
   }

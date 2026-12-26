@@ -19,7 +19,8 @@ const file = path.join(folder, 'settings.json')
 /** `mode` is main or station, and missing until it was chosen. `network` lets other PCs in, and then every change needs the key.
     `station` is what this PC got when it was paired. */
 let settings = { port: 3000, network: false, key: randomBytes(24).toString('hex') }
-let settingsWin, pcWin, tray, quitting = false, hinted = false
+/** `starting` counts the starts and the messages about them that are still open. */
+let settingsWin, pcWin, tray, starting = 0, quitting = false, hinted = false
 const windows = {}, start = { admin: '/admin/dashboard', director: '/director/console' }
 
 const origin = () => `http://127.0.0.1:${settings.port}`
@@ -38,11 +39,10 @@ const station = new Station({
   tools: createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js')),
   version: app.getVersion(),
   onChange: () => {
-    if (station.removed && settings.station) { settings.station = undefined; save(); openPc() }
     pcWin?.webContents.send('pc', pcState())
   },
 })
-const pcState = () => ({ mode: settings.mode, paired: !!settings.station, removed: !!station.removed, server: settings.station?.server,
+const pcState = () => ({ mode: settings.mode, paired: !!settings.station, server: settings.station?.server,
   station: { ...station.state, name: station.state.name ?? settings.station?.name, age: station.state.age ?? null }, pc: station.pc, version: app.getVersion(), update: updates.label })
 
 function save() {
@@ -112,7 +112,12 @@ function openPc() {
 /** What a click on the icon brings up. */
 function front() {
   if (settings.mode !== 'main') openPc()
-  else if (server.wanted) open()
+  else whenUp(open)
+}
+/** Shows a page, and starts the server first if that failed before. */
+async function whenUp(then) {
+  if (!server.wanted && !server.launching && !starting && !quitting && settings.mode === 'main') await run()
+  if (server.wanted) then()
 }
 function begin() {
   menus()
@@ -138,17 +143,23 @@ function openSettings() {
   settingsWin.loadFile(path.join(here, 'settings.html'))
 }
 
-async function isLive() {
-  if (settings.mode === 'station') return !!station.state.live
-  try { return (await (await fetch(origin() + '/api/matches', { signal: AbortSignal.timeout(2000) })).json()).some(m => m.status === 'live') } catch { return false }
+/** The match that is on air, `unknown` if that cannot be told, or undefined. */
+async function onAir() {
+  if (settings.mode === 'station') return !settings.station ? undefined : !station.state.online ? { unknown: true } : station.state.live ? { name: station.state.match } : undefined
+  if (!server.wanted) return undefined
+  try {
+    const { live } = await (await fetch(origin() + '/health', { signal: AbortSignal.timeout(3000) })).json()
+    return live.length ? { name: live.join(', ') } : undefined
+  } catch { return { unknown: true } }
 }
 
 /** Whether to go on, although a match may be on air. */
 async function mayStop(action) {
   // The overlay does not run on a station.
-  if (settings.mode !== 'main') return true
-  if (!await isLive()) return true
-  const { response } = await dialog.showMessageBox({ type: 'warning', message: 'A match is live.', detail: 'The overlay leaves the stream and running recordings end.',
+  const live = settings.mode === 'main' && await onAir()
+  if (!live) return true
+  const { response } = await dialog.showMessageBox({ type: 'warning', message: live.name ? live.name + ' is live.' : 'The server does not answer.',
+    detail: (live.name ? '' : 'A match may be live. ') + 'The overlay leaves the stream and running recordings end.',
     buttons: [action, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
   return response === 0
 }
@@ -161,18 +172,22 @@ async function quit() {
 }
 
 async function failed(error) {
-  const { response } = await dialog.showMessageBox({ type: 'error', message: error.message, detail: 'The log says more.',
-    buttons: ['Try again', 'Settings', 'Open log', 'Quit'], cancelId: 3, noLink: true })
-  if (response === 0) return run()
-  if (response === 1) return openSettings()
-  if (response === 2) { await shell.openPath(server.log); return failed(error) }
+  starting++
+  try {
+    const { response } = await dialog.showMessageBox({ type: 'error', message: error.message, detail: 'The log says more.',
+      buttons: ['Try again', 'Settings', 'Open log', 'Quit'], cancelId: 3, noLink: true })
+    if (response === 0) return await run()
+    if (response === 1) return openSettings()
+    if (response === 2) { await shell.openPath(server.log); return await failed(error) }
+  } finally { starting-- }
   await server.stop()
   app.exit()
 }
 
 /** Starts the server with the settings and shows the app. */
 async function run() {
-  try { await server.start(settings) } catch (error) { await failed(error); return }
+  starting++
+  try { await server.start(settings) } catch (error) { if (!error.stopped) await failed(error); return } finally { starting-- }
   if (!windows.admin) return open()
   // The address may be a new one, and the pages need the key again.
   for (const win of Object.values(windows)) if (win) {
@@ -182,7 +197,7 @@ async function run() {
 }
 
 const updates = new Updates({
-  isLive,
+  onAir,
   onChange: () => { menus(); settingsWin?.webContents.send('update', updates.label); pcWin?.webContents.send('pc', pcState()) },
   stop: async () => {
     quitting = true
@@ -210,7 +225,7 @@ function menus() {
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
   ]))
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open', click: () => open() }, { label: 'Director', click: () => openDirector() },
+    { label: 'Open', click: front }, { label: 'Director', click: () => whenUp(openDirector) },
     settingsItem, data, update, line, { label: 'Quit', click: quit },
   ]))
 }
@@ -247,7 +262,6 @@ ipcMain.handle('pc:choose', fromPc(mode => { if (['main', 'station'].includes(mo
 ipcMain.handle('pc:pair', fromPc(async (address, code) => {
   try {
     settings.station = await station.pair(String(address), String(code))
-    station.removed = false
     save()
     station.start(settings.station)
     pcWin?.webContents.send('pc', pcState())
@@ -269,11 +283,14 @@ ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return 'Use a port from 1024 to 65535.'
   if (port === settings.port && network === settings.network && server.wanted) return ''
   if (!await mayStop('Restart the server')) return 'Nothing was changed.'
-  // The running server is found by the old settings, so it is stopped first.
-  await server.stop()
-  settings = { ...settings, port, network: !!network }
-  save()
-  await run()
+  starting++
+  try {
+    // The running server is found by the old settings, so it is stopped first.
+    await server.stop()
+    settings = { ...settings, port, network: !!network }
+    save()
+    await run()
+  } finally { starting-- }
   return ''
 }))
 
@@ -282,7 +299,10 @@ else {
   app.on('second-instance', front)
   app.on('activate', front)
   app.on('window-all-closed', () => { /* The tray keeps the app running. */ })
-  app.on('before-quit', event => { if (!quitting) { event.preventDefault(); quit() } })
+  app.on('before-quit', event => {
+    if (updates.holds()) event.preventDefault()
+    else if (!quitting) { event.preventDefault(); quit() }
+  })
   // Windows shows notifications only for a known app.
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {

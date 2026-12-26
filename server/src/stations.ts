@@ -1,7 +1,7 @@
 import {createHash,randomBytes,randomInt} from 'node:crypto';
 import {Router,type Request,type Response} from 'express';
 import db from './database/schema';
-import {configName,gsiConfig,hudConfigs} from './cs2';
+import {keysAt,saveSlots} from './cs2';
 import {cardChanged,changeCard,changeRules,removes,rulesChanged,standardCard,type Card,type Rules} from './production';
 
 /** A production place. Its OBS link and CS2 config never change, only the match on it does. */
@@ -49,31 +49,45 @@ export function stationOf(match:string) {
 /* ---------- The desktop app in station mode, on the PC of a station ---------- */
 
 type AppStatus={version:string;cs2:boolean;obs:boolean;restart:boolean;problem?:string};
-type Job={id:number;port:number;lines:string[];finish:(error?:string)=>void};
+type Job={id:string;port:number;names:Record<number,string>;finish:(error?:string)=>void};
 const apps=new Map<number,AppStatus&{at:number}>(),jobs=new Map<number,Job>();
 /** Codes that are shown right now. They work once and only for a short time. */
 const codes=new Map<string,{station:number;until:number}>();
 const CODE_TIME=10*60000,OFFLINE=6000,letters='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-let wrong=0,jobId=0;
+let wrong=0;
 const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
 const online=(id:number)=>Date.now()-(apps.get(id)?.at??0)<OFFLINE;
 const forgetApp=(id:number)=>{apps.delete(id);jobs.get(id)?.finish('The station was disconnected.');for(const [code,c] of codes)if(c.station===id)codes.delete(code);};
 
-/** Sends commands to the CS2 of the station a match is on. Undefined when no app is paired with it, so CS2 is on this PC. */
-export function stationConsole(match:string,port:number,lines:string[]):{name:string;done:Promise<void>}|undefined {
-  const row=db.prepare('SELECT id,name FROM stations WHERE match_id=? AND app IS NOT NULL').get(match) as Pick<Station,'id'|'name'>|undefined;
-  if(!row)return undefined;
-  const done=new Promise<void>((resolve,reject)=>{
-    if(!online(row.id)||jobs.has(row.id)){reject(Error('The app on '+row.name+' is not connected.'));return;}
-    const timer=setTimeout(()=>finish('The app on '+row.name+' did not answer.'),10000);
-    const finish=(error?:string)=>{clearTimeout(timer);jobs.delete(row.id);if(error)reject(Error(error));else resolve();};
-    jobs.set(row.id,{id:++jobId,port,lines,finish});
-  });
-  return {name:row.name,done};
+type Place=Pick<Station,'id'|'name'>;
+/** The station whose CS2 gets the number keys of a match. Undefined when no app is paired with it, so CS2 is on this PC.
+    Keys are released where they were set, because the match may have left that station since. */
+export function stationForKeys(match:string,release:boolean):Place|undefined {
+  const at=release?keysAt(match):undefined;
+  if(at)return at.station===null?undefined:db.prepare('SELECT id,name FROM stations WHERE id=?').get(at.station) as Place|undefined??{id:at.station,name:'a deleted station'};
+  return db.prepare('SELECT id,name FROM stations WHERE match_id=? AND app IS NOT NULL').get(match) as Place|undefined;
+}
+const queue=new Map<number,Promise<void>>();
+/** Sets the number keys in the CS2 of a station, one job after the other. */
+export function stationConsole({id,name}:Place,port:number,names:Record<number,string>):Promise<void> {
+  const job=(queue.get(id)??Promise.resolve()).catch(()=>{}).then(()=>new Promise<void>((resolve,reject)=>{
+    if(!online(id)){reject(Error('The app on '+name+' is not connected.'));return;}
+    const timer=setTimeout(()=>finish('The app on '+name+' did not answer.'),10000);
+    const finish=(error?:string)=>{clearTimeout(timer);jobs.delete(id);if(error)reject(Error(error));else resolve();};
+    // The app remembers the last job it did, also when this server starts again.
+    jobs.set(id,{id:randomBytes(8).toString('hex'),port,names,finish});
+  }));
+  queue.set(id,job);
+  return job;
+}
+/** Another match comes to the station, so its CS2 gets the normal keys back. If that fails, they can still be released by hand. */
+function freeKeys(station:Place,match:string) {
+  const at=keysAt(match);
+  if(at?.station===station.id&&at.port)stationConsole(station,at.port,{}).then(()=>saveSlots(match,{}),()=>{});
 }
 
 /** What the app of a station calls. It has no admin key, only the secret of its own station. */
-export function stationAppRouter() {
+export function stationAppRouter(isLive:(match:string)=>boolean) {
   const router=Router();
   router.post('/pair',(req,res)=>{
     const code=String(req.body?.code??'').toUpperCase().replace(/[^A-Z0-9]/g,''),found=codes.get(code);
@@ -90,21 +104,20 @@ export function stationAppRouter() {
   });
   /** Once a second: the app says how it is, and gets what belongs on its PC. */
   router.post('/poll',(req,res)=>{
-    const {secret,server,done,version,cs2,obs,restart,problem}=req.body??{};
+    const {secret,done,version,cs2,obs,restart,problem}=req.body??{};
     const station=typeof secret==='string'?db.prepare('SELECT * FROM stations WHERE app=?').get(hash(secret)) as Station|undefined:undefined;
     if(!station)return res.sendStatus(401);
-    if(typeof server!=='string'||!/^http:\/\/[\w.:[\]-]+$/.test(server))return res.sendStatus(400);
     apps.set(station.id,{at:Date.now(),version:String(version).slice(0,20),cs2:cs2===true,obs:obs===true,restart:restart===true,
       problem:typeof problem==='string'?problem.slice(0,200):undefined});
     const job=jobs.get(station.id);
     if(job&&done?.id===job.id)job.finish(typeof done.error==='string'?done.error:undefined);
     const next=jobs.get(station.id);
-    const match=station.match_id?db.prepare(`SELECT t1.name||' vs '||t2.name name,m.status FROM matches m JOIN teams t1 ON t1.id=m.team1_id
-      JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?`).get(station.match_id) as {name:string;status:string}|undefined:undefined;
-    return res.set('Cache-Control','no-store').json({name:station.name,match:match?.name??null,live:match?.status==='live',
+    const match=station.match_id?db.prepare(`SELECT t1.name||' vs '||t2.name FROM matches m JOIN teams t1 ON t1.id=m.team1_id
+      JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?`).pluck().get(station.match_id) as string|undefined:undefined;
+    return res.set('Cache-Control','no-store').json({name:station.name,match:match??null,live:!!station.match_id&&isLive(station.match_id),
       age:arrived.has(station.id)?Date.now()-arrived.get(station.id)!:null,
-      files:{[configName]:gsiConfig(server+'/api/gsi',station.token),...hudConfigs},
-      job:next&&{id:next.id,port:next.port,lines:next.lines}});
+      // Never commands or files: the app makes those itself, so nobody on the network can type into its CS2.
+      token:station.token,job:next&&{id:next.id,port:next.port,names:next.names}});
   });
   return router;
 }
@@ -185,6 +198,7 @@ export function stationsRouter({config,install,warning,changed:tell}:Tools) {
     // `waiting:false` is the answer of an operator who put the match on late, with its game already running.
     const waiting=body.waiting===false?0:changed&&station.match_id?1:station.waiting;
     db.prepare('UPDATE stations SET name=?,match_id=?,waiting=?,card=?,rules=? WHERE id=?').run(name,match,waiting,card&&JSON.stringify(card),kept,station.id);
+    if(changed&&station.match_id)freeKeys(station,station.match_id);
     if(card||kept||old.card||old.rules)tell(...new Set([station.match_id,match]));
     return res.json(view(find(station.id)!));
   });

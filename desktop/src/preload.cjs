@@ -2,8 +2,12 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('desktopApp', { settings: () => ipcRenderer.send('open-settings') })
 const { key, address } = ipcRenderer.sendSync('key')
-// The Stations page starts with the address of this PC. One that was entered there stays.
-if (address && !localStorage.getItem('stations.address')) localStorage.setItem('stations.address', address)
+// The Stations page starts with the address of this PC, which can change. One that was entered there stays.
+const shown = localStorage.getItem('stations.address'), filled = localStorage.getItem('stations.address.app')
+if (!shown || shown === filled) for (const name of ['stations.address', 'stations.address.app']) {
+  if (address) localStorage.setItem(name, address)
+  else localStorage.removeItem(name)
+}
 if (key) sessionStorage.setItem('pivotal-admin-key', key)
 else if (location.protocol === 'http:') sessionStorage.removeItem('pivotal-admin-key')
 

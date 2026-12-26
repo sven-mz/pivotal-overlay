@@ -13,8 +13,9 @@ concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
+# Only the release may write. The build runs scripts of many packages.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -22,6 +23,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -52,9 +55,26 @@ jobs:
           path: desktop/dist/Pivotal-Overlay-Setup-*.exe
           if-no-files-found: error
       # The app reads latest.yml to find out about a new version.
-      - name: Draft release
+      - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" desktop/dist/Pivotal-Overlay-Setup-*.exe desktop/dist/*.blockmap desktop/dist/latest.yml --draft --generate-notes
+        with:
+          name: release
+          path: |
+            desktop/dist/Pivotal-Overlay-Setup-*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name release --dir release
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --verify-tag
