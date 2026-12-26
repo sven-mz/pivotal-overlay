@@ -43,7 +43,8 @@ const server = new Server({
 try { process.loadEnvFile(path.join(server.data, '.env')) } catch { /* Most have none. */ }
 
 /** What touches CS2 on this PC. */
-const tools = createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js'))
+const shared = name => createRequire(import.meta.url)(path.join(runtime, 'server/dist', name))
+const tools = shared('thisPc.js'), { searchMainPcs } = shared('discovery.js')
 const station = new Station({
   tools, onPort: save,
   version: app.getVersion(),
@@ -320,6 +321,7 @@ ipcMain.handle('settings:station', fromSettings(async () => {
 const fromPc = work => (event, ...args) => { if (event.sender === pcWin?.webContents) return work(...args) }
 ipcMain.handle('pc:get', fromPc(pcState))
 ipcMain.handle('pc:choose', fromPc(mode => { if (['main', 'station'].includes(mode) && mode !== settings.mode) choose(mode) }))
+ipcMain.handle('pc:find', fromPc(() => searchMainPcs()))
 ipcMain.handle('pc:pair', fromPc(async (address, code) => {
   try {
     settings.station = await station.pair(String(address), String(code))

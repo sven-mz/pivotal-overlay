@@ -101,7 +101,7 @@ Keep the config file private, it contains a token. The folder is `game/csgo/cfg`
 
 ## Stations on other PCs
 
-In the Windows app, turn on **Let other PCs connect** under **Settings**, then install the app on the other PCs too and choose **Station** there. On the main PC, press **Pair station PC** on the Stations page and enter the address and the code on the station. The app then installs the CS2 config by itself, sets fixed observer keys and tells the main PC whether CS2 and OBS run. Press **Add to OBS** there once.
+In the Windows app, turn on **Let other PCs connect** under **Settings**, then install the app on the other PCs too and choose **Station** there. On the main PC, press **Pair station PC** on the Stations page. The station finds the main PC on its own, so choose it there and enter the code. If it is not listed, enter the address too: the search uses UDP port 47624, which some networks and firewalls block. The app then installs the CS2 config by itself, sets fixed observer keys and tells the main PC whether CS2 and OBS run. Press **Add to OBS** there once.
 
 Without the app on the station PC, go on with step 4. When you run it from the source, start here:
 
@@ -115,7 +115,7 @@ With 192.168.1.20 as the address of the server PC:
    ```
 
 2. Restart with `npm start`.
-3. Allow port 3000 in the Windows firewall, for the private network only.
+3. Allow port 3000 in the Windows firewall, for the private network only. For stations with the app, also allow UDP port 47624, so they find this PC on their own.
 4. Open the admin on port 3000 and enter the address on the Stations page before copying links and downloading configs.
 
 OBS links with port 5176 keep working, but on other PCs only if the firewall allows that port too.

@@ -15,6 +15,11 @@
   .choice span { color: #acb4c1; }
   label { display: grid; gap: 5px; margin-top: 16px; font-weight: 600; }
   input { padding: 8px 10px; border: 1px solid #4a5160; border-radius: 4px; background: #17191e; color: inherit; font: inherit; }
+  fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+  legend { padding: 0; font-weight: 600; }
+  #found label { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border: 1px solid #2d323d; border-radius: 4px; cursor: pointer; }
+  #found input { margin: 0; accent-color: #6ba593; }
+  #found span { color: #acb4c1; font-weight: 400; }
   #code { text-transform: uppercase; letter-spacing: .15em; }
   button { padding: 7px 14px; border: 0; border-radius: 4px; background: #2d323d; color: inherit; font: inherit; cursor: pointer; }
   button:hover { background: #3c4350; }
@@ -38,9 +43,10 @@
 </main>
 <main id="pair" hidden>
   <h1>Connect this station</h1>
-  <p>On the main PC, open Stations and press Pair station PC. It shows both.</p>
+  <p>On the main PC, open Stations and press Pair station PC. It shows the code.</p>
   <form id="form">
-    <label>Address of the main PC <input id="address" placeholder="192.168.1.20:3000" autocomplete="off" spellcheck="false" required></label>
+    <fieldset><legend>Main PC</legend><p id="searching" role="status"></p><div id="found"></div></fieldset>
+    <label>Not in the list? Enter its address <input id="address" placeholder="192.168.1.20:3000" autocomplete="off" spellcheck="false"></label>
     <label>Code <input id="code" autocomplete="off" spellcheck="false" maxlength="10" required></label>
     <div class="row"><button type="submit" id="connect">Connect</button></div>
   </form>

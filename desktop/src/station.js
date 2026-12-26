@@ -39,7 +39,7 @@ export class Station {
   /** Trades a code for the secret of the station. */
   async pair(address, code) {
     const server = serverOf(address)
-    if (!server) throw Error('Enter the address as the Stations page shows it, such as 192.168.1.20:3000.')
+    if (!server) throw Error('Choose the main PC, or enter its address as the Stations page shows it, such as 192.168.1.20:3000.')
     let answer
     try { answer = await this.post(server, 'pair', { code }) } catch {
       throw Error('The main PC does not answer. Check the address, and that Let other PCs connect is on in the Settings there.')

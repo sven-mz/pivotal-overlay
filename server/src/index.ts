@@ -5,6 +5,7 @@ import {onAir,pickCurrent} from './current';
 import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
+import {answerSearches} from './discovery';
 import broadcastRouter from './routes/broadcast';
 import { randomBytes } from 'node:crypto';
 import {mapStats} from './playerStats';
@@ -54,7 +55,8 @@ const host = process.env.SERVER_HOST || '127.0.0.1';
 const origins = (process.env.CLIENT_ORIGINS ||
   'http://localhost:5176,http://127.0.0.1:5176,http://localhost:4173,http://127.0.0.1:4173').split(',');
 // Only this PC can reach a loopback server, so the key is optional there.
-const keyRequired = !['127.0.0.1','localhost','::1'].includes(host) || process.env.REQUIRE_ADMIN_KEY === 'true';
+const open = !['127.0.0.1','localhost','::1'].includes(host);
+const keyRequired = open || process.env.REQUIRE_ADMIN_KEY === 'true';
 const adminKey = process.env.ADMIN_KEY || randomBytes(24).toString('hex');
 if (keyRequired && !process.env.ADMIN_KEY) console.log('Temporary admin key:', adminKey);
 const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(name => `http://${name}:${port}`));
@@ -591,4 +593,6 @@ function listen(port: number, failed: (error: Error) => void) {
   return http;
 }
 export const server = listen(PORT, error => { console.error('The server could not start:', error.message); process.exit(1); });
+// Stations look for this server, but only one that lets other PCs in can be used by them.
+if (open) answerSearches(PORT);
 if (CLIENT_PORT && CLIENT_PORT !== PORT) listen(CLIENT_PORT, error => console.warn('Old links on port', CLIENT_PORT, 'do not work:', error.message));

@@ -86,10 +86,10 @@ function StationApp({ station, host, onChanged }: { station: Station; host: stri
     <div className="grid gap-1.5 border-t pt-2.5">
       {app && <p role="status" className={cn('text-muted-foreground', (!app.online || app.problem || app.restart) && 'text-warning')}>{state}</p>}
       {code && <div role="status" className="grid gap-1">
-        <p>Open the app on the station PC, choose Station and enter:</p>
+        <p>Open the app on the station PC, choose Station, then {serverPC}, and enter the code. If it is not listed there, enter the address too.</p>
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
-          <dt className="text-muted-foreground">Address</dt><dd className="font-semibold">{address ? address + ':' + new URL(GSI_URL).port : <span className="font-normal text-warning">Enter the network address of the server PC above first.</span>}</dd>
           <dt className="text-muted-foreground">Code</dt><dd className="font-display text-xl font-bold tracking-widest">{code}</dd>
+          <dt className="text-muted-foreground">Address</dt><dd className="font-semibold">{address ? address + ':' + new URL(GSI_URL).port : <span className="font-normal text-warning">Enter the network address of the server PC above first.</span>}</dd>
         </dl>
         <p className="text-[13px] text-muted-foreground">It works once, for ten minutes.{desktopServer && ' Let other PCs connect must be on in the Settings of this app.'}</p></div>}
       <div className="flex flex-wrap gap-1.5">
