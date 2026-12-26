@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {Router} from 'express';
+import {matchExists} from './database/matches';
 import db from './database/schema';
 import {applyMap,switched,validMap} from './matchEngine';
 import {seat} from './cs2';
@@ -30,7 +31,8 @@ type Tools={
 
 const id=playback.id;
 const pause=(ms:number)=>new Promise<void>(next=>setTimeout(next,ms));
-const matchExists=(match:unknown)=>typeof match==='string'&&match!==id&&!!db.prepare('SELECT 1 FROM matches WHERE id=?').get(match);
+/** A match of the user, not the one that plays the recording. */
+const ownMatch=(match:unknown)=>typeof match==='string'&&match!==id&&matchExists(match);
 const remove=()=>{db.prepare('DELETE FROM matches WHERE id=?').run(id);removeRehearsal();};
 const position=(s:Session)=>Math.min(s.duration,s.paused||s.ended?s.at:s.at+(Date.now()-s.since)*s.speed);
 
@@ -211,7 +213,7 @@ export function playbackRouter({receive,clear,close,windows}:Tools){
     if(!found)return res.status(404).json({error:'This recording no longer exists.'});
     if(found.recording)return res.status(409).json({error:'This recording is still running. Stop it first.'});
     const source=match||sourceOf(found.file);
-    if(!matchExists(source))return res.status(409).json({error:'The match of this recording no longer exists. Choose a match for the teams.'});
+    if(!ownMatch(source))return res.status(409).json({error:'The match of this recording no longer exists. Choose a match for the teams.'});
     if(busy())return;
     begin(found.file,source);
     return res.status(202).json(view());

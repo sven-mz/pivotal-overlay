@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {matchExists} from './database/matches';
 import db from './database/schema';
 import {listRecordings,sourceOf} from './recorder';
 import {matchDate} from './routes/matches';
@@ -56,7 +57,7 @@ const save=db.transaction((id:number|null,body:Record<string,unknown>)=>{
   const matches=body.matches;
   if(!Array.isArray(matches)||matches.some(m=>typeof m!=='string')||new Set(matches).size!==matches.length)throw new Refused(400,'Choose every match once.');
   for(const match of matches){
-    if(!db.prepare('SELECT 1 FROM matches WHERE id=?').get(match))throw new Refused(404,'A chosen match no longer exists.');
+    if(!matchExists(match))throw new Refused(404,'A chosen match no longer exists.');
     const other=db.prepare('SELECT s.name FROM stream_matches m JOIN streams s ON s.id=m.stream_id WHERE m.match_id=? AND s.id IS NOT ?').pluck().get(match,id);
     if(other)throw new Refused(409,'A chosen match is already in '+other+'. Remove it there first.');
   }
@@ -67,7 +68,7 @@ const save=db.transaction((id:number|null,body:Record<string,unknown>)=>{
   matches.forEach((match,i)=>db.prepare('INSERT INTO stream_matches VALUES (?,?,?)').run(match,id,i));
   // A match that is live already will not go live again, so putting it into the stream starts it.
   const added=matches.filter(m=>!before.has(m));
-  if(added.some(m=>db.prepare("SELECT 1 FROM matches WHERE id=? AND status='live'").get(m)))
+  if(added.some(m=>matchExists(m,'live')))
     db.prepare('UPDATE streams SET started_at=CURRENT_TIMESTAMP WHERE id=? AND started_at IS NULL AND ended_at IS NULL').run(id);
   return id;
 });

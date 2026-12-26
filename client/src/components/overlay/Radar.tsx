@@ -254,6 +254,15 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
           grenadeTrails.current.delete(gid);
         }
 
+        const drawIcon = (key: string) => {
+          const icon = iconImages.current[key];
+          if (!icon) return;
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
+          ctx.restore();
+        };
+
         // Smoke: icon in-flight, cloud when deployed
         if (g.type === "smoke") {
           // It can lie still before it opens, and still roll a little when it does.
@@ -273,33 +282,12 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
               ctx.stroke();
             }
           } else {
-            const icon = iconImages.current["smoke"];
-            if (icon) {
-              ctx.save();
-              ctx.globalAlpha = 0.85;
-              ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-              ctx.restore();
-            }
+            drawIcon("smoke");
           }
         } else if (g.type === "frag" || g.type === "flashbang") {
-          if (!isStationary) {
-            const icon = iconImages.current[g.type];
-            if (icon) {
-              ctx.save();
-              ctx.globalAlpha = 0.85;
-              ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-              ctx.restore();
-            }
-          }
+          if (!isStationary) drawIcon(g.type);
         } else if (g.type === "decoy" || g.type === "firebomb") {
-          const iconKey = g.type === "firebomb" ? "firebomb" : "decoy";
-          const icon = iconImages.current[iconKey];
-          if (icon) {
-            ctx.save();
-            ctx.globalAlpha = 0.85;
-            ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-            ctx.restore();
-          }
+          drawIcon(g.type);
         }
       });
     };

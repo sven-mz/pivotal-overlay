@@ -211,7 +211,7 @@ app.put('/api/director/:id/obs',(req,res)=>{
 });
 app.get('/api/recordings',(_req,res)=>res.set('Cache-Control','no-store').json(listRecordings().map(r=>{
   const match=sourceOf(r.file);
-  const name=match&&db.prepare('SELECT t1.name||\' vs \'||t2.name FROM matches m JOIN teams t1 ON t1.id=m.team1_id JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?').pluck().get(match);
+  const name=match&&matchName(match);
   return {...r,name:name||null};
 })));
 /** The body is the file itself. */

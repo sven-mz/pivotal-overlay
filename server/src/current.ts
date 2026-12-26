@@ -1,3 +1,4 @@
+import {title,withTeams} from './database/matches';
 import db from './database/schema';
 import {playback} from './recorder';
 import type {Program} from './production';
@@ -14,8 +15,8 @@ type Known={seen:Map<string,number>;held:Set<string>;programs:Map<string,Program
 
 /** The matches that are being played, without abandoned ones. */
 export function onAir({seen,held}:Omit<Known,'programs'>,now=Date.now()) {
-  const rows=db.prepare(`SELECT m.id,a.name||' vs '||b.name name,(SELECT 1000*strftime('%s',max(updated_at)) FROM match_maps WHERE match_id=m.id AND status<>'upcoming') played
-    FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id WHERE m.status='live' AND m.id<>?`).all(playback.id) as {id:string;name:string;played:number|null}[];
+  const rows=db.prepare(`SELECT m.id,${title} name,(SELECT 1000*strftime('%s',max(updated_at)) FROM match_maps WHERE match_id=m.id AND status<>'upcoming') played
+    FROM ${withTeams} WHERE m.status='live' AND m.id<>?`).all(playback.id) as {id:string;name:string;played:number|null}[];
   return rows.filter(m=>held.has(m.id)||now-Math.max(seen.get(m.id)??0,m.played??0)<ABANDONED);
 }
 

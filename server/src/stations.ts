@@ -16,7 +16,7 @@ export function installStations() {
   db.exec(`CREATE TABLE IF NOT EXISTS stations (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
     match_id TEXT UNIQUE REFERENCES matches(id) ON DELETE SET NULL, waiting INTEGER NOT NULL DEFAULT 0, card TEXT, rules TEXT)`);
-  addColumns('stations',['card TEXT','rules TEXT','app TEXT']);
+  addColumns(db,'stations',['card TEXT','rules TEXT','app TEXT']);
   // CS2 can still be on the server of a deleted match, so the next match waits as after any other change.
   db.exec(`CREATE TRIGGER IF NOT EXISTS stations_wait BEFORE DELETE ON matches
     BEGIN UPDATE stations SET waiting=1 WHERE match_id=OLD.id; END`);

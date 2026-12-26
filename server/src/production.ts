@@ -1,3 +1,4 @@
+import {addColumns} from './database/columns';
 import db from './database/schema';
 import {film,installTracks,newTape,saveTrack,spotOf,type Tape} from './tracks';
 import {forgetStats} from './playerStats';
@@ -140,14 +141,10 @@ export function installProduction() {
       player_id INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, zoom REAL, x INTEGER, y INTEGER, mirror INTEGER, delay INTEGER);
   `);
   installTracks();
-  const sponsorColumns=(db.pragma('table_info(sponsors)') as {name:string}[]).map(c=>c.name);
-  if(!sponsorColumns.includes('light'))
-    db.exec('ALTER TABLE sponsors ADD COLUMN light INTEGER NOT NULL DEFAULT 0');
+  addColumns(db,'sponsors',['light INTEGER NOT NULL DEFAULT 0']);
   // The brand color is the plate behind the logo. It took the place of a light plate, which becomes a light color.
-  if(!sponsorColumns.includes('color')){
-    db.exec('ALTER TABLE sponsors ADD COLUMN color TEXT');
+  if(addColumns(db,'sponsors',['color TEXT']).length)
     db.exec("UPDATE sponsors SET color='#e9ebef' WHERE light=1");
-  }
   // Scenes that were merged into others, or that the HUD now shows itself. Their sponsors move along.
   // Pauses go to the break, never to the game HUD: that would put them on screen during every round.
   const moved:[Scene,Scene][]=[['match','teams'],['lineups','teams'],['player','teams'],['series','break'],['vetoStrip','veto'],

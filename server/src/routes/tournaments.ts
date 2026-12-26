@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../database/schema';
+import {title,withTeams} from '../database/matches';
 import { playback } from '../recorder';
 import { changedError, changedSince, deleteError, goneError } from '../database/changed';
 
@@ -9,7 +10,7 @@ const sources = {
     h.name hud_name,r.name ruleset_name,
     (SELECT group_concat(name,', ') FROM (SELECT s.name FROM assignments a JOIN sponsors s ON s.id=a.sponsor_id WHERE a.tournament_id=t.id ORDER BY s.id)) sponsors,
     (SELECT count(*) FROM matches WHERE tournament_id=t.id) matches,
-    (SELECT group_concat(name,', ') FROM (SELECT a.name||' vs '||b.name name FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id
+    (SELECT group_concat(name,', ') FROM (SELECT ${title} name FROM ${withTeams}
       WHERE m.tournament_id=t.id ORDER BY m.match_date DESC LIMIT 3)) match_names
     FROM tournaments t LEFT JOIN huds h ON h.id=t.hud_id LEFT JOIN rulesets r ON r.id=t.ruleset_id`,
   rulesets: "SELECT *,(SELECT group_concat(name,', ') FROM tournaments WHERE ruleset_id=rulesets.id) events FROM rulesets"
@@ -21,7 +22,7 @@ const differ = (a:Rules,b:Rules) => a.max_regulation_rounds!==b.max_regulation_r
 /** What saving means for live matches of these events, or undefined without any. */
 function liveChange(events:number[],rules:boolean,hud?:string) {
   if (!rules && !hud) return;
-  const live = db.prepare(`SELECT a.name||' vs '||b.name FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id
+  const live = db.prepare(`SELECT ${title} FROM ${withTeams}
     WHERE m.status='live' AND m.id<>? AND (? OR m.rules_rounds IS NULL) AND m.tournament_id IN (SELECT value FROM json_each(?))`)
     .pluck().all(playback.id,hud?1:0,JSON.stringify(events)) as string[];
   if (!live.length) return;

@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { addColumns } from './columns';
 import { isImage } from './uploads';
 import { hudsDir } from '../paths';
 
@@ -90,9 +91,7 @@ export function createHudTemplates(db:Database.Database) {
     hud_id INTEGER PRIMARY KEY REFERENCES huds(id) ON DELETE CASCADE, hidden TEXT NOT NULL DEFAULT '[]',
     ct_color TEXT, t_color TEXT, team_logo_color TEXT, sponsor_logo_color TEXT
   )`);
-  const columns = (db.pragma('table_info(hud_options)') as {name:string}[]).map(c=>c.name);
-  for (const column of ["hidden TEXT NOT NULL DEFAULT '[]'",'ct_color TEXT','t_color TEXT','team_logo_color TEXT','sponsor_logo_color TEXT'])
-    if (!columns.includes(column.split(' ')[0])) db.exec('ALTER TABLE hud_options ADD COLUMN '+column);
+  addColumns(db, 'hud_options', ["hidden TEXT NOT NULL DEFAULT '[]'",'ct_color TEXT','t_color TEXT','team_logo_color TEXT','sponsor_logo_color TEXT']);
 }
 
 /** The settings of a HUD `h` with the colors chosen for it in `o`. Without a choice the colors of its hud.json stay.

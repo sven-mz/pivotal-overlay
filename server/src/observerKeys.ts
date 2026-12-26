@@ -25,7 +25,7 @@ class ObserverKeys {
   install() {
     db.exec(`CREATE TABLE IF NOT EXISTS observer_slots (
       match_id TEXT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE, slots TEXT NOT NULL, station INTEGER, port INTEGER)`);
-    addColumns('observer_slots',['station INTEGER','port INTEGER']);
+    addColumns(db,'observer_slots',['station INTEGER','port INTEGER']);
   }
 
   private row(match:string) {

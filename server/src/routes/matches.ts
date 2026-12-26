@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import db from '../database/schema';
 import { changedError, changedSince, goneError } from '../database/changed';
 import { playback } from '../recorder';
+import { matchExists } from '../database/matches';
 import { hudSettings } from '../database/hudTemplates';
 import { observerKeys } from '../observerKeys';
 
@@ -14,6 +15,19 @@ export function matchDate(value: unknown): string | null | undefined {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) return undefined;
   const date = new Date(value);
   return isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+type Input = { date: string | null; team1: number; team2: number; event: number | null; format: string; ends: number };
+/** What the form of a match sent, or why it cannot be saved like this. HTML forms send the ids as text. */
+function readMatch({ team1_id, team2_id, tournament_id, format, match_date, decides_event }: Record<string, any>): Input | { error: string } {
+  const date = matchDate(match_date), team1 = parseInt(team1_id, 10), team2 = parseInt(team2_id, 10);
+  const event = tournament_id ? parseInt(tournament_id, 10) : null;
+  if (date === undefined) return { error: 'Invalid match date' };
+  if (isNaN(team1) || isNaN(team2)) return { error: 'Invalid team IDs' };
+  if (team1 === team2) return { error: 'Team 1 and Team 2 must be different' };
+  if (format && !['BO1', 'BO3', 'BO5'].includes(format)) return { error: 'Format must be BO1, BO3, or BO5' };
+  if (event !== null && isNaN(event)) return { error: 'Invalid tournament ID' };
+  return { date, team1, team2, event, format: format || 'BO3', ends: decides_event ? 1 : 0 };
 }
 
 const MATCH_SELECT = `
@@ -99,47 +113,15 @@ router.get('/:id', (req: Request, res: Response) => {
 // Create match
 router.post('/', (req: Request, res: Response) => {
   try {
-    const { team1_id, team2_id, tournament_id, format } = req.body;
-    const date = matchDate(req.body.match_date);
-    if (date === undefined) return res.status(400).json({ error: 'Invalid match date' });
-
-    if (!team1_id || !team2_id) {
-      return res.status(400).json({
-        error: 'Team 1 and Team 2 are required'
-      });
-    }
-
-    // Convert team IDs to integers
-    const team1IdInt = parseInt(team1_id, 10);
-    const team2IdInt = parseInt(team2_id, 10);
-
-    if (isNaN(team1IdInt) || isNaN(team2IdInt)) {
-      return res.status(400).json({ error: 'Invalid team IDs' });
-    }
-
-    if (team1IdInt === team2IdInt) {
-      return res.status(400).json({ error: 'Team 1 and Team 2 must be different' });
-    }
-
-    // Validate format if provided
-    if (format && !['BO1', 'BO3', 'BO5'].includes(format)) {
-      return res.status(400).json({ error: 'Format must be BO1, BO3, or BO5' });
-    }
-
-    // Convert tournament_id to an integer or null
-    const tournamentIdInt = tournament_id ? parseInt(tournament_id, 10) : null;
-
-    if (tournament_id && isNaN(tournamentIdInt as number)) {
-      return res.status(400).json({ error: 'Invalid tournament ID' });
-    }
-
+    if (!req.body.team1_id || !req.body.team2_id) return res.status(400).json({ error: 'Team 1 and Team 2 are required' });
+    const input = readMatch(req.body);
+    if ('error' in input) return res.status(400).json(input);
     const matchId = uuidv4();
-    const matchFormat = format || 'BO3';
 
     db.prepare(`
       INSERT INTO matches (id, team1_id, team2_id, tournament_id, decides_event, format, match_date)
       VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-    `).run(matchId, team1IdInt, team2IdInt, tournamentIdInt, req.body.decides_event ? 1 : 0, matchFormat, date);
+    `).run(matchId, input.team1, input.team2, input.event, input.ends, input.format, input.date);
 
     // One veto step for each active map
     const poolCount = db.prepare('SELECT COUNT(*) FROM cs2_maps WHERE in_active_pool = 1').pluck().get() as number;
@@ -167,49 +149,26 @@ router.post('/', (req: Request, res: Response) => {
 // Update match
 router.put('/:id', (req: Request, res: Response) => {
   try {
-    const { team1_id, team2_id, tournament_id, format, status } = req.body;
-    const date = matchDate(req.body.match_date);
-    if (date === undefined) return res.status(400).json({ error: 'Invalid match date' });
-
-    const team1IdInt = parseInt(team1_id, 10);
-    const team2IdInt = parseInt(team2_id, 10);
-
-    if (isNaN(team1IdInt) || isNaN(team2IdInt)) {
-      return res.status(400).json({ error: 'Invalid team IDs' });
-    }
-
-    if (team1IdInt === team2IdInt) {
-      return res.status(400).json({ error: 'Team 1 and Team 2 must be different' });
-    }
-
-    if (format && !['BO1', 'BO3', 'BO5'].includes(format)) {
-      return res.status(400).json({ error: 'Format must be BO1, BO3, or BO5' });
-    }
-
+    const { status } = req.body, input = readMatch(req.body);
+    if ('error' in input) return res.status(400).json(input);
     if (status && !['upcoming', 'live', 'completed'].includes(status)) {
       return res.status(400).json({ error: 'Status must be upcoming, live, or completed' });
-    }
-
-    const tournamentIdInt = tournament_id ? parseInt(tournament_id, 10) : null;
-
-    if (tournament_id && isNaN(tournamentIdInt as number)) {
-      return res.status(400).json({ error: 'Invalid tournament ID' });
     }
 
     const current=db.prepare('SELECT * FROM matches WHERE id=?').get(req.params.id) as any;
     if(!current) return res.status(404).json(goneError('match'));
     if(changedSince(current,req.body.was)) return res.status(409).json(changedError);
     if(current.status!=='upcoming' && ((status==='upcoming'||(current.status==='completed' && status==='live'))||
-       current.team1_id!==team1IdInt || current.team2_id!==team2IdInt || current.format!==(format||'BO3')))
+       current.team1_id!==input.team1 || current.team2_id!==input.team2 || current.format!==input.format))
       return res.status(409).json({error:'Use Director recovery before resetting or changing a played series.'});
     // A result belongs to team 1 or team 2, so it would count for the wrong one.
-    if((current.team1_id!==team1IdInt || current.team2_id!==team2IdInt || current.format!==(format||'BO3')) &&
+    if((current.team1_id!==input.team1 || current.team2_id!==input.team2 || current.format!==input.format) &&
        db.prepare("SELECT 1 FROM match_maps WHERE match_id=? AND status<>'upcoming'").get(req.params.id))
       return res.status(409).json({error:'This match has map results. Remove them before you change the teams or the format.'});
-    if (tournamentIdInt !== current.tournament_id) {
-      if (tournamentIdInt && !db.prepare('SELECT 1 FROM tournaments WHERE id=?').get(tournamentIdInt))
+    if (input.event !== current.tournament_id) {
+      if (input.event && !db.prepare('SELECT 1 FROM tournaments WHERE id=?').get(input.event))
         return res.status(400).json({ error: 'This event no longer exists. Choose another one.' });
-      const question = current.status === 'live' && req.body.live !== true && eventChange(current, tournamentIdInt);
+      const question = current.status === 'live' && req.body.live !== true && eventChange(current, input.event);
       if (question) return res.status(409).json({ error: question, live: true });
     }
     db.prepare(`
@@ -217,7 +176,7 @@ router.put('/:id', (req: Request, res: Response) => {
       SET team1_id = ?, team2_id = ?, tournament_id = ?, decides_event = ?,
           format = ?, status = COALESCE(?, status), match_date = COALESCE(?, match_date), updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(team1IdInt, team2IdInt, tournamentIdInt, req.body.decides_event ? 1 : 0, format || 'BO3', status || null, date, req.params.id);
+    `).run(input.team1, input.team2, input.event, input.ends, input.format, status || null, input.date, req.params.id);
 
     const match = db.prepare(`${MATCH_SELECT} WHERE m.id = ?`).get(req.params.id);
 
@@ -233,7 +192,7 @@ router.delete('/:id', (req: Request, res: Response) => {
   try {
     // `status` is what the page showed. A match that went live meanwhile stays until the operator has seen that.
     if (req.query.status !== undefined && req.query.status !== 'live' &&
-        db.prepare("SELECT 1 FROM matches WHERE id = ? AND status = 'live'").get(req.params.id))
+        matchExists(req.params.id, 'live'))
       return res.status(409).json({ error: 'This match is live by now. Check it and delete it again.' });
     // Which station has its keys is deleted with it.
     observerKeys.leave(String(req.params.id));

@@ -31,6 +31,17 @@ interface PlayerSnapshot {
   team: 'CT' | 'T';
 }
 
+const snapshotsOf = (players: Record<string, CS2Player>) => Object.fromEntries(Object.entries(players).map(([steamId, player]): [string, PlayerSnapshot] => [steamId, {
+  health: player.state.health,
+  kills: player.match_stats.kills,
+  assists: player.match_stats.assists,
+  round_kills: player.state.round_kills,
+  round_killhs: player.state.round_killhs,
+  deaths: player.match_stats.deaths,
+  name: player.name,
+  team: player.team,
+}]));
+
 /** Names the round the feed belongs to. The feed is cleared when it changes.
     CS2 can raise the round number while a round is over, so that round goes on until the next one starts. */
 export function feedRound(current: string, { map, round }: Pick<CS2GameState, 'map' | 'round'>) {
@@ -71,20 +82,7 @@ export function useKillFeed() {
       setKills([]);
 
       // Snapshot all players for the new round
-      const snapshots: Record<string, PlayerSnapshot> = {};
-      Object.entries(allPlayers).forEach(([steamId, player]) => {
-        snapshots[steamId] = {
-          health: player.state.health,
-          kills: player.match_stats.kills,
-          assists: player.match_stats.assists,
-          round_kills: player.state.round_kills,
-          round_killhs: player.state.round_killhs,
-          deaths: player.match_stats.deaths,
-          name: player.name,
-          team: player.team,
-        };
-      });
-      previousSnapshots.current = snapshots;
+      previousSnapshots.current = snapshotsOf(allPlayers);
       previousPlayers.current = allPlayers;
       traces.current = {};
       return;
@@ -171,20 +169,7 @@ export function useKillFeed() {
     }
 
     // Update snapshots for next comparison
-    const snapshots: Record<string, PlayerSnapshot> = {};
-    Object.entries(allPlayers).forEach(([steamId, player]) => {
-      snapshots[steamId] = {
-        health: player.state.health,
-        kills: player.match_stats.kills,
-        assists: player.match_stats.assists,
-        round_kills: player.state.round_kills,
-        round_killhs: player.state.round_killhs,
-        deaths: player.match_stats.deaths,
-        name: player.name,
-        team: player.team,
-      };
-    });
-    previousSnapshots.current = snapshots;
+    previousSnapshots.current = snapshotsOf(allPlayers);
     previousPlayers.current = allPlayers;
   }, []);
 
