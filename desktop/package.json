@@ -6,6 +6,7 @@
   "description": "Counter-Strike 2 overlay for OBS, with an admin and a Director",
   "author": "Pivotal Overlay",
   "license": "MIT",
+  "repository": "github:sven-mz/pivotal-overlay",
   "type": "module",
   "main": "src/main.js",
   "scripts": {
