@@ -36,6 +36,14 @@ jobs:
         if: github.ref_type == 'tag'
         working-directory: desktop
         run: npm version $env:GITHUB_REF_NAME.Substring(1) --no-git-tag-version --allow-same-version
+      # Every other build counts up, so two of them can be told apart and an update to a release is possible.
+      # A release therefore needs a new minor version: v0.3.0 after builds that are called 0.2.x.
+      - name: Number the build
+        if: github.ref_type != 'tag'
+        working-directory: desktop
+        run: |
+          $minor = (Get-Content package.json | ConvertFrom-Json).version -replace '\.\d+$'
+          npm version "$minor.$env:GITHUB_RUN_NUMBER" --no-git-tag-version --allow-same-version
       - run: npm run dist
         working-directory: desktop
       - run: node --test desktop/test/obs.test.mjs desktop/test/cs2.test.mjs
