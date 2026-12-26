@@ -127,6 +127,14 @@
 .po-badge { display: grid; place-items: center; width: 20px; height: 20px; background: var(--side); }
 .po-badge img { width: 15px; height: 15px; object-fit: contain; filter: brightness(0); }
 .po-shield { width: 17px; height: 19px; }
+/* Who is talking. The dead talk too, so a row keeps the badge in the same column when it folds. */
+.po-voice { position: absolute; left: 41px; top: 35px; width: 23px; height: 23px; color: #101114; }
+.po-voice svg { width: 17px; height: 17px; }
+.po-dead > .po-voice { top: 2px; }
+.s1 :is(.po-row, .po-dead) > .po-voice { left: auto; right: 41px; }
+.po-card > .po-voice { left: auto; right: calc(100% - var(--photo)); top: auto; bottom: 8px; width: 38px; height: 38px; }
+.po-card > .po-voice svg { width: 28px; height: 28px; }
+.po-card.s1 > .po-voice { left: calc(100% - var(--photo)); right: auto; }
 .po-row > em { position: absolute; left: calc(100% + 8px); top: 15px; padding: 0 8px; background: #16181d; color: #fff; font-weight: 700; line-height: 30px; white-space: nowrap; }
 .s1 .po-row > em { left: auto; right: calc(100% + 8px); }
 /* What the planted bomb would leave of a player: health, or a warning in red. Beside a row it stands under the kills, on a card in the corner of the photo. */
