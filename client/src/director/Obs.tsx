@@ -108,7 +108,8 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
     warn('');find(true);
     try{
       const login=await desktopApp!.obsLogin!();
-      if(typeof login==='object')connect({...login,follow:armed},false,true);
+      // An old login would stay saved in place of this one.
+      if(typeof login==='object'){saveLogin(null);connect({...login,follow:armed},false,true);}
       else warn(login??'OBS could not be reached.');
     }catch{warn('OBS could not be reached.');}
     find(false);

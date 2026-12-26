@@ -12,6 +12,8 @@ export type Health = {age:number|null;held:boolean;outputs:number;warning?:strin
   wrong?:{kind:'other'|'again';map:string;name:string;text:string;urgent:boolean};
   /** Why the last automatic backup failed. */
   backup?:string;
+  /** CS2 did not release the fixed keys of the match yet. */
+  keysLeft?:boolean;
   absent?:{steamid:string;name:string;team:string;for:number}[]};
 
 export type Feed={health?:Health;latency:number};

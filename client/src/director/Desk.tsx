@@ -263,7 +263,7 @@ export default function Desk({match,out,feed,disabled,secret,send,dock,tab,panel
           :(program.cardStation?'From '+program.cardStation+'.':'Standard limits.')+' Saving here changes this match only.'}</p>
         <p className={help}>{ruleFor(program,'playerCard').enabled?'A player who reaches the limit is shown before the economy, in auto mode. Changes count from the next buy time.':'Player card is switched off in the automation rules, so it does not appear.'}</p>
       </Fold>
-      <Fold title="Fixed observer keys"><Slots match={match} game={game} station={!!health?.station} disabled={disabled} secret={secret}/></Fold>
+      <Fold title="Fixed observer keys"><Slots match={match} game={game} station={!!health?.station} left={!!health?.keysLeft} disabled={disabled} secret={secret}/></Fold>
       <Fold title="Shortcuts">
         <label className="flex items-center gap-2 font-semibold"><input className="size-4" type="checkbox" checked={hotkeys} onChange={e=>keys(e.target.checked)}/>Use in this window</label>
         {Object.entries(bindings).map(([k,v])=><label className="flex items-center justify-between gap-3" key={k}>{actions[k]??k}<NativeSelect className="w-24" value={v} onChange={e=>{

@@ -70,6 +70,57 @@ test('a code pairs one app, which only gets what belongs to its station',async()
   assert.equal((await poll(paired.secret)).status,401);
   assert.equal((await station(id)).app,null);
 });
+test('keys never stay behind on a station',async()=>{
+  const {saveSlots,fixedSlots,keysAt} = require('../dist/cs2');
+  const pair = async () => {
+    const {id} = await (await admin('/stations')).json(), {code} = await (await admin(`/stations/${id}/pair`)).json();
+    const {secret} = await (await app('/station-app/pair',{code})).json();
+    await poll(secret);
+    const next = async () => { for (let i=0;i<100;i++) { const {job} = await (await poll(secret)).json(); if (job) return job; await new Promise(r=>setTimeout(r,20)); } throw Error('No job came.'); };
+    return {id,next,put:match_id=>admin('/stations/'+id,{match_id},'PATCH'),done:async error=>{const job=await next();await poll(secret,{done:{id:job.id,error}});return job;}};
+  };
+  const slots = (match,slots) => admin(`/director/${match}/slots`,{port:2020,slots},'PUT');
+  const left = async match => (await (await fetch(base+'/diagnostics/'+match)).json()).keysLeft;
+  db.exec("INSERT INTO matches(id,team1_id,team2_id,format) VALUES ('k1',1,2,'BO1'),('k2',1,2,'BO1'),('k3',1,2,'BO1')");
+  const a = await pair(), b = await pair();
+
+  // A release that failed can be tried again, and still goes to the same station.
+  await a.put('k1'); saveSlots('k1',{x:1},a.id,2020);
+  const failed = slots('k1',{}); await a.done('closed');
+  assert.equal((await failed).status,502);
+  assert.deepEqual(fixedSlots('k1'),{}); assert.equal(await left('k1'),true);
+  await a.put(null); await a.done('closed');
+  const again = slots('k1',{}); await a.done();
+  assert.equal((await again).status,204);
+  assert.equal(keysAt('k1'),undefined); assert.equal(await left('k1'),undefined);
+
+  // The old station answers after the match got keys on the next one.
+  await a.put('k1'); saveSlots('k1',{x:1},a.id,2020);
+  await a.put(null); await b.put('k1'); await a.next();
+  saveSlots('k1',{y:2},b.id,2020);
+  await a.done(); await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(fixedSlots('k1'),{y:2});
+
+  // A deleted match gives its keys back.
+  assert.equal((await admin('/matches/k1',{},'DELETE')).status,204);
+  assert.deepEqual((await b.done()).names,{});
+
+  // The match leaves the station while its keys are on their way.
+  const players = {'1':{name:'P1',team:'CT'}};
+  db.exec("INSERT OR IGNORE INTO cs2_maps(name,display_name) VALUES ('de_mirage','Mirage')");
+  db.exec("INSERT INTO match_maps(match_id,map_id,map_number,veto_number,veto_type,team1_started_as) SELECT 'k2',id,1,1,'pick','CT' FROM cs2_maps WHERE name='de_mirage'");
+  const {token} = await (await admin('/gsi/token/k2')).json();
+  await app('/gsi',{auth:{token},provider:{timestamp:1},map:{name:'de_mirage',phase:'live',round:1,team_ct:{score:0},team_t:{score:0}},allplayers:players});
+  await a.put('k2');
+  const late = slots('k2',{'1':1}), job = await a.next();
+  assert.deepEqual(job.names,{1:'P1'});
+  await a.put('k3'); await a.done();
+  assert.equal((await late).status,409);
+  assert.deepEqual((await a.done()).names,{});
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(keysAt('k2'),undefined);
+  db.exec("DELETE FROM matches WHERE id IN ('k2','k3')");
+});
 test('trying out codes makes the shown one useless',async()=>{
   const {id} = await (await admin('/stations')).json(), {code} = await (await admin(`/stations/${id}/pair`)).json();
   for (let i=0;i<20;i++) await app('/station-app/pair',{code:'AAAAA'+i});

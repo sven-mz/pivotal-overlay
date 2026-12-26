@@ -67,23 +67,30 @@ export function stationForKeys(match:string,release:boolean):Place|undefined {
   if(at)return at.station===null?undefined:db.prepare('SELECT id,name FROM stations WHERE id=?').get(at.station) as Place|undefined??{id:at.station,name:'a deleted station'};
   return db.prepare('SELECT id,name FROM stations WHERE match_id=? AND app IS NOT NULL').get(match) as Place|undefined;
 }
-const queue=new Map<number,Promise<void>>();
+const queue=new Map<number,Promise<void>>(),open=new Map<number,number>();
+/** Whether more keys are on their way to a station. They replace whatever CS2 has there. */
+export const keysComing=(id:number)=>!!open.get(id);
 /** Sets the number keys in the CS2 of a station, one job after the other. */
 export function stationConsole({id,name}:Place,port:number,names:Record<number,string>):Promise<void> {
+  open.set(id,(open.get(id)??0)+1);
   const job=(queue.get(id)??Promise.resolve()).catch(()=>{}).then(()=>new Promise<void>((resolve,reject)=>{
     if(!online(id)){reject(Error('The app on '+name+' is not connected.'));return;}
     const timer=setTimeout(()=>finish('The app on '+name+' did not answer.'),10000);
     const finish=(error?:string)=>{clearTimeout(timer);jobs.delete(id);if(error)reject(Error(error));else resolve();};
     // The app remembers the last job it did, also when this server starts again.
     jobs.set(id,{id:randomBytes(8).toString('hex'),port,names,finish});
-  }));
+  })).finally(()=>open.set(id,open.get(id)!-1));
   queue.set(id,job);
   return job;
 }
-/** Another match comes to the station, so its CS2 gets the normal keys back. If that fails, they can still be released by hand. */
-function freeKeys(station:Place,match:string) {
+/** Whether a station exists, or has this match. */
+export const hasStation=(id:number,match?:string)=>!!db.prepare('SELECT 1 FROM stations WHERE id=? AND (? IS NULL OR match_id=?)').get(id,match??null,match??null);
+/** The match leaves the station that has its keys, or is deleted, so the CS2 there gets the normal ones back. If that fails, they can still be released by hand. */
+export function freeKeys(match:string,left?:number) {
   const at=keysAt(match);
-  if(at?.station===station.id&&at.port)stationConsole(station,at.port,{}).then(()=>saveSlots(match,{}),()=>{});
+  if(!at?.station||!at.port||left!==undefined&&at.station!==left)return;
+  // The match may have got keys on another station meanwhile, which stay.
+  stationConsole(stationForKeys(match,true)!,at.port,{}).then(()=>{if(keysAt(match)?.station===at.station)saveSlots(match,{});},()=>{});
 }
 
 /** What the app of a station calls. It has no admin key, only the secret of its own station. */
@@ -198,7 +205,7 @@ export function stationsRouter({config,install,warning,changed:tell}:Tools) {
     // `waiting:false` is the answer of an operator who put the match on late, with its game already running.
     const waiting=body.waiting===false?0:changed&&station.match_id?1:station.waiting;
     db.prepare('UPDATE stations SET name=?,match_id=?,waiting=?,card=?,rules=? WHERE id=?').run(name,match,waiting,card&&JSON.stringify(card),kept,station.id);
-    if(changed&&station.match_id)freeKeys(station,station.match_id);
+    if(changed&&station.match_id)freeKeys(station.match_id,station.id);
     if(card||kept||old.card||old.rules)tell(...new Set([station.match_id,match]));
     return res.json(view(find(station.id)!));
   });

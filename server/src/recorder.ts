@@ -79,9 +79,9 @@ export function listRecordings() {
   }).sort((a,b)=>b.modified-a.modified);
 }
 
-/** The name a file gets here, or undefined if it is no recording. Browsers number a file that was downloaded twice. */
+/** The name a file gets here, or undefined if it is no recording. Browsers number a file that was downloaded twice, some of them before the last ending only. */
 export function recordingName(name:string) {
-  const file = name.replace(/ ?\(\d+\)(?=\.jsonl\.gz$)/,'');
+  const file = name.replace(/ ?\(\d+\)(?=(\.jsonl)?\.gz$)/,'');
   return /^\w[\w .-]{0,200}\.jsonl\.gz$/.test(file) ? file : undefined;
 }
 /** Adds a file from elsewhere. Resolves to why that was not possible, or to nothing. */

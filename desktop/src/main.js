@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { parseEnv } from 'node:util'
 import { isPort, startCs2 } from './cs2.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Server } from './server.js'
@@ -23,6 +24,8 @@ const file = path.join(folder, 'settings.json')
 let settings = { port: 3000, network: false, key: randomBytes(24).toString('hex') }
 /** `starting` counts the starts and the messages about them that are still open. */
 let settingsWin, pcWin, tray, starting = 0, quitting = false, hinted = false
+/** What the pages saved in the browser storage, on its way to a new port, and the pages that did not get it yet. */
+let moving
 const windows = {}, start = { admin: '/admin/dashboard', director: '/director/console' }
 
 const origin = () => `http://127.0.0.1:${settings.port}`
@@ -36,6 +39,9 @@ const server = new Server({
   runtime,
   folder, version: app.getVersion(), onDown: failed,
 })
+
+// The server reads this file itself, but CS2 is also looked for here, and on a station there is no server.
+try { process.env.STEAM_PATH ||= parseEnv(readFileSync(path.join(server.data, '.env'), 'utf8')).STEAM_PATH ?? '' } catch { /* There are no own variables. */ }
 
 /** What touches CS2 on this PC. */
 const tools = createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js'))
@@ -236,13 +242,24 @@ function menus() {
   ]))
 }
 
+/** The storage of the pages belongs to their port. Without this, a new one would lose the OBS login, the scenes and the shortcuts. */
+async function takeStorage() {
+  const pages = Object.values(windows).filter(Boolean), from = pages.find(pathOf)
+  // After a start that failed, no page is open, and what was taken before still waits.
+  const saved = from && await from.webContents.executeJavaScript('({ ...localStorage })').catch(() => undefined)
+  if (saved) moving = { saved }
+  if (moving) moving.to = new Set(pages.map(win => win.webContents))
+}
+
 const addresses = () => Object.values(networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => a.address)
 
 ipcMain.on('key', event => {
   // Only pages of this server get the key, and only while it asks for one.
   const allowed = settings.network && event.senderFrame && isOwn(event.senderFrame.url), found = addresses()
   // With several networks, only the user knows which one the other PCs are in.
-  event.returnValue = allowed ? { key: settings.key, address: found.length === 1 ? found[0] : undefined } : {}
+  const stored = event.senderFrame && isOwn(event.senderFrame.url) && moving?.to.delete(event.sender) ? moving.saved : undefined
+  if (stored && !moving.to.size) moving = undefined
+  event.returnValue = { stored, ...(allowed && { key: settings.key, address: found.length === 1 ? found[0] : undefined }) }
 })
 ipcMain.on('go', (event, page) => {
   if (!event.senderFrame || !isOwn(event.senderFrame.url) || typeof page !== 'string') return
@@ -336,6 +353,7 @@ ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
   if (!await mayStop('Restart the server')) return 'Nothing was changed.'
   starting++
   try {
+    if (port !== settings.port) await takeStorage()
     // The running server is found by the old settings, so it is stopped first.
     await server.stop()
     settings = { ...settings, port, network: !!network }

@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
-import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,freeSlots,keysLeft,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
 import {onAir,pickCurrent} from './current';
-import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
+import {accept,heard,installStations,stationByToken,stationAppRouter,freeKeys,hasStation,keysComing,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
 import broadcastRouter from './routes/broadcast';
@@ -256,13 +256,25 @@ app.put('/api/director/:id/slots',async(req,res)=>{
   }
   const station=stationForKeys(id,!entries.length);
   // Releasing always frees the HUD, even when CS2 is already closed.
-  if(!entries.length) saveSlots(id,{});
+  if(!entries.length) freeSlots(id);
   binding.add(id);
   try{await (station?stationConsole(station,port,names):sendConsole(port,keyCommands(names)));}
-  catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
-    :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed.'});}
+  catch{
+    // Nobody can release the keys on a station that no longer exists.
+    if(!entries.length&&station&&!hasStation(station.id)) saveSlots(id,{});
+    return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
+      :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed. Release them again once it runs.'});
+  }
   finally{binding.delete(id);}
-  if(entries.length) saveSlots(id,slots,station?.id,port);
+  // The match was deleted meanwhile, or left the station. Its keys must not stay there for the next one.
+  const gone=!exists.get(id);
+  if(entries.length&&station&&(gone||!hasStation(station.id,id))){
+    if(keysComing(station.id)) {/* Those replace them, and must not be released after that. */}
+    else if(gone) stationConsole(station,port,{}).catch(()=>{});
+    else {saveSlots(id,slots,station.id,port);freeKeys(id);}
+    return res.status(409).json({error:'The match left '+station.name+' meanwhile. The keys there are being released.'});
+  }
+  if(!gone) saveSlots(id,slots,station?.id,port);
   return res.sendStatus(204);
 });
 // The match behind the fixed OBS link.
@@ -280,7 +292,7 @@ app.get('/api/diagnostics/:id',(req,res)=>{
     wrong:wrongNow(id),backup:backupError(),
     absent:missing.get(id)?.map(p=>({...p,for:Date.now()-p.since})),
     outputs:[...subscriptions].filter(([ws,key])=>key===id && roles.get(ws)==='output').length,
-    fixed:[...subscriptions.keys()].filter(ws=>follows.has(ws)).length,station:stationOf(id)});
+    fixed:[...subscriptions.keys()].filter(ws=>follows.has(ws)).length,station:stationOf(id),keysLeft:keysLeft(id)||undefined});
 });
 /** CS2 repeats its data every second. A map that is no longer sent is no longer played. */
 const wrong=new Map<string,Wrong&{at:number}>();

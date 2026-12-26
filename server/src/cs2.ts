@@ -20,6 +20,10 @@ export function fixedSlots(id:string):Record<string,number> {
 }
 /** The station whose CS2 has the keys of a match, null for the PC of the server. Undefined without fixed keys. */
 export const keysAt = (id:string) => db.prepare('SELECT station,port FROM observer_slots WHERE match_id=?').get(id) as {station:number|null;port:number|null}|undefined;
+/** The HUD shows the normal keys, but where CS2 still has the changed ones stays known until it has released them. */
+export const freeSlots = (id:string) => {db.prepare("UPDATE observer_slots SET slots='{}' WHERE match_id=?").run(id);};
+/** Whether CS2 did not release the keys of a match yet, although the HUD already shows the normal ones. */
+export const keysLeft = (id:string) => !!db.prepare("SELECT 1 FROM observer_slots WHERE match_id=? AND slots='{}'").get(id);
 export function saveSlots(id:string,slots:Record<string,number>,station:number|null=null,port:number|null=null) {
   db.transaction(()=>{
     db.prepare('DELETE FROM observer_slots WHERE match_id=?').run(id);

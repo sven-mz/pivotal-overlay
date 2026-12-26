@@ -229,6 +229,7 @@ test('recordings can be added and deleted, but not while they play',async()=>{
   const added=(await (await fetch(base+'/recordings')).json()).find(r=>r.file===file);
   assert.deepEqual([added.name,added.modified],['Mouse vs Other',Date.parse('2025-01-02T03:04:05Z')]);
   assert.equal(await send('PUT',file.replace('.jsonl',' (1).jsonl'),good),409);
+  assert.equal(await send('PUT',file.replace('.gz',' (1).gz'),good),409);
   assert.equal(await send('PUT','notes.txt',good),400);
   assert.equal(await send('PUT','../up.jsonl.gz',good),400);
   assert.equal(await send('PUT','plain.jsonl.gz','hello'),400);
