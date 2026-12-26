@@ -114,6 +114,11 @@ function Blast({p}:{p:P}){
   return <span className={'po-blast'+(left<=0?' deadly':'')} aria-label={left<=0?'Would die to the bomb':'Would survive the bomb with '+left+' health'}>
     <img src={SERVER_URL+getEquipmentIconUrl('c4')} alt=""/>{left<=0?'Dies':left+' HP'}</span>;
 }
+/** Sound waves on a badge in the side's color while the player talks. In the corner of the photo, and in the same place when the player is dead. */
+function Voice(){
+  return <span className="po-badge po-voice" role="img" aria-label="Speaking"><svg viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M2 7.5h3.5L10 3.5v13l-4.5-4H2z" fill="currentColor"/><path d="M13 7a4.2 4.2 0 0 1 0 6M15.5 4.3a8 8 0 0 1 0 11.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg></span>;
+}
 /** Damage of the watched player's latest hit, next to the crosshair. Red when it killed. */
 function Damage({player}:{player:P}){
   const [hits,setHits]=useState<Hits>();
@@ -140,17 +145,17 @@ function KD({kd}:{kd:Tally}){
   </span>;
 }
 /** One player in a team stack. Only a death seen on air animates, not a row that appears already dead. `doing` is what they do at the bomb. */
-function PlayerRow({p,profile,watched,cash,buying,blast,record,doing}:{p:P;profile?:Player;watched:boolean;cash:boolean;buying:boolean;blast:boolean;record?:Tally;doing?:string}){
+function PlayerRow({p,profile,watched,cash,buying,blast,record,doing,speaking=false}:{p:P;profile?:Player;watched:boolean;cash:boolean;buying:boolean;blast:boolean;record?:Tally;doing?:string;speaking?:boolean}){
   const dead=p.state.health<=0;
   const [life,setLife]=useState({dead,fell:false});
   if(life.dead!==dead)setLife({dead,fell:dead});
   const kills=p.state.round_kills,step=useStep(kills);
   if(dead)return <div className={'po-dead'+(life.fell?' fell':'')}>
-    {life.fell&&<Face player={p} profile={profile}/>}<small>{p.observer_slot}</small><b>{p.name}</b>{record&&<KD kd={record}/>}
+    {life.fell&&<Face player={p} profile={profile}/>}<small>{p.observer_slot}</small><b>{p.name}</b>{record&&<KD kd={record}/>}{speaking&&<Voice/>}
   </div>;
   const flashed=p.state.flashed||0,money$=money(p.state.money);
   return <div className={'po-row'+(watched?' watched':'')+(cash?' cash':'')+(flashed>=BLIND?' blind':'')+(p.state.health<=LOW_HEALTH?' low':'')} style={{'--flash':Math.min(1,flashed/255)} as CSSProperties}>
-    <Face player={p} profile={profile}/><small>{p.observer_slot}</small>
+    <Face player={p} profile={profile}/><small>{p.observer_slot}</small>{speaking&&<Voice/>}
     <div className="po-lines">
       <div><b style={{fontSize:Math.max(17,fit(p.name||'',22,record?98:190))}}>{p.name}</b>{record&&<KD kd={record}/>}</div>
       <div><Utility p={p}/><Weapon active p={p}/></div>
@@ -213,7 +218,7 @@ function Line({icon,label,text,value,scale,team,index}:{icon:string;label:string
   </div>;
 }
 /** One player at the bottom center: photo or camera, name and health, the gun with its ammo and the armor, the health bar along the bottom edge. The observed player, the clutch and both sides of a duel use it. The player on air is `live` and gets the light panel. */
-function Card({p,team,profile,cam,blast,mirror=false,live=true,extra=false}:{p:P;team:Squad;profile?:Player;cam?:boolean;blast:boolean;mirror?:boolean;live?:boolean;extra?:boolean}){
+function Card({p,team,profile,cam,blast,mirror=false,live=true,extra=false,speaking=false}:{p:P;team:Squad;profile?:Player;cam?:boolean;blast:boolean;mirror?:boolean;live?:boolean;extra?:boolean;speaking?:boolean}){
   const gun=weapons(p).find(w=>w.state==='active');
   const kills=p.state.round_kills,held=extra?grenades(p).slice(0,4):[];
   return <article className={'po-card'+(mirror?' s1':'')+(live?' watched':'')+(p.state.health<=0?' dead':p.state.health<=LOW_HEALTH?' low':'')} style={accent(team)}>
@@ -221,6 +226,7 @@ function Card({p,team,profile,cam,blast,mirror=false,live=true,extra=false}:{p:P
     {extra&&kills>0&&<em>{count(kills,'kill')}</em>}
     {blast&&<Blast p={p}/>}
     {held.length>0&&<div className="po-held">{held.map((n,i)=><img key={n+i} alt={formatWeaponName(n)} src={SERVER_URL+getEquipmentIconUrl(n)}/>)}</div>}
+    {speaking&&<Voice/>}
     <div className="po-info">
       <div><h2 style={{fontSize:fit(p.name||'',42,extra?132:160)}}>{p.name}</h2><strong>{p.state.health}</strong></div>
       <div><span><Weapon active p={p}/><Ammo w={gun}/></span><Gear p={p}/></div>
@@ -337,6 +343,7 @@ export default function PivotalOne({game,match,maps,players,program,scene,focus,
   // Without the bomb time the defuse runs on its own scale.
   const scale=defuse==null?FUSE:Math.max(bomb?.left??(kit?5:10),defuse,.1);
   const doing=(p:P)=>p.steamid!==game.bomb?.player?undefined:bomb?.planting?'Planting':bomb?.planted&&bomb.defusing?'Defusing':undefined;
+  const speaking=(p:P)=>!!game.speaking?.includes(p.steamid);
   const won=show('moments')?teams.findIndex(t=>t.side===wonBy(game)):-1;
   // The scoreboard needs the same place below the clock.
   const gone=show('callouts')&&!board?disconnected(game,now):undefined;
@@ -362,25 +369,25 @@ export default function PivotalOne({game,match,maps,players,program,scene,focus,
         return <span key={n} className={now?'now':undefined} aria-label={name}>{logo&&<LogoImage url={logo}/>}{now||order.length<4?<b>{name}</b>:!logo&&<b>{n+1}</b>}</span>;
       }):<span className="now"><b>{current?.map_display_name||map.name.replace(/^de_/,'')}</b></span>}</div>}
       {show('radar')&&allplayers&&current?.map_radar_url&&current.map_pos_x!=null&&<div className="po-radar">
-        <Radar allPlayers={allplayers} grenades={game.grenades} mapData={{radar_url:current.map_radar_url,radar_lower_url:current.map_radar_lower_url||null,pos_x:current.map_pos_x,pos_y:current.map_pos_y,scale:current.map_scale,threshold:current.map_threshold??null}} bomb={game.bomb} spectatingId={observed?.steamid} blast={run} settings={settings}/>
+        <Radar allPlayers={allplayers} grenades={game.grenades} mapData={{radar_url:current.map_radar_url,radar_lower_url:current.map_radar_lower_url||null,pos_x:current.map_pos_x,pos_y:current.map_pos_y,scale:current.map_scale,threshold:current.map_threshold??null}} bomb={game.bomb} spectatingId={observed?.steamid} blast={run} zoom={tracked.planted&&show('zoom')} settings={settings}/>
       </div>}
     </div>
     {show('feed')&&settings.show_kill_feed!=='false'&&<Feed kills={kills} settings={settings} spectating={spectator?.name}/>}
     {show('teams')&&!board&&!pair&&teams.map((t,i)=>i!==alone&&<section key={i} style={accent(t)} className={'po-stack s'+i}>
       {(buys||(buying||taken('utility'))&&settings.show_grenades!=='false')&&<div className="po-buy">
         {buys&&<Buy team={t} game={game} reg={reg}/>}{settings.show_grenades!=='false'&&<TeamUtility roster={t.roster}/>}</div>}
-      {t.roster.map(p=><PlayerRow key={p.steamid} p={p} profile={profile(p)} watched={p.steamid===observed?.steamid} cash={cash} buying={buying} blast={run} doing={doing(p)}
+      {t.roster.map(p=><PlayerRow key={p.steamid} p={p} profile={profile(p)} watched={p.steamid===observed?.steamid} cash={cash} buying={buying} blast={run} doing={doing(p)} speaking={speaking(p)}
         record={settings.show_player_kd!=='false'&&p.match_stats?p.match_stats:undefined}/>)}
     </section>)}
     <Linger>{!lower&&!cards&&!resolved&&!board&&show('stats')&&spectator&&(spectator.state.health>0||dying)&&<section className="po-observed">
       {show('habits')&&starting&&current&&spectator.state.health>0&&<Habit key={spectator.steamid} player={spectator} starts={starts} map={current} went={early?.[spectator.steamid]}/>}
-      <Swap id={spectator.steamid}><Card key={spectator.steamid} p={spectator} team={teams.find(t=>t.side===spectator.team)||teams[0]} mirror={spectator.team===teams[1].side} profile={profile(spectator)} cam={program.cameras} blast={blast}/></Swap>
+      <Swap id={spectator.steamid}><Card key={spectator.steamid} p={spectator} team={teams.find(t=>t.side===spectator.team)||teams[0]} mirror={spectator.team===teams[1].side} profile={profile(spectator)} cam={program.cameras} blast={blast} speaking={speaking(spectator)}/></Swap>
     </section>}</Linger>
     <Linger>{cards&&focus&&solo?<section className="po-observed po-clutch">
-      <Card p={solo} team={teams[alone]} profile={profile(solo)} cam={program.cameras} blast={blast} mirror={alone===1} extra/>
+      <Card p={solo} team={teams[alone]} profile={profile(solo)} cam={program.cameras} blast={blast} mirror={alone===1} speaking={speaking(solo)} extra/>
       <div className="po-vs"><b>1v<Left n={focus.left.length+focus.right.length-1}/></b></div>
     </section>:pair&&<section className={'po-observed po-duel'+(winner>=0?' resolved':'')} style={winner>=0?accent(teams[winner]):undefined}>
-      {pair.map((p,i)=><Card key={p.steamid} p={p} team={teams[i]} profile={profile(p)} cam={program.cameras} blast={blast} mirror={i===1} live={winner>=0?winner===i:p.steamid===observed?.steamid} extra/>)}
+      {pair.map((p,i)=><Card key={p.steamid} p={p} team={teams[i]} profile={profile(p)} cam={program.cameras} blast={blast} mirror={i===1} live={winner>=0?winner===i:p.steamid===observed?.steamid} speaking={speaking(p)} extra/>)}
       <div className="po-vs"><b>{focus?.label||duelEnd?.label||'1v1'}</b>{winner>=0&&<small>Won</small>}</div>
     </section>}</Linger>
   </div>;

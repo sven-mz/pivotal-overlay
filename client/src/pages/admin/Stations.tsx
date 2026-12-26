@@ -16,24 +16,13 @@ import { isAddress, isLocal, onHost, serverPC } from '@/lib/address';
 import { formatMatchDate, upcomingOf } from '@/lib/dates';
 import { matchName, saveConfigFile } from '@/lib/match';
 import { HudConfigs } from '@/components/admin/match-tools';
+import { appStatus, stationStatus } from '@/lib/readiness';
 import { useUnsaved } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { InstallConfig } from '@/components/admin/install-config';
 import { apiError, stationsApi, type Station } from '@/services/api';
-import type { Match } from '@/types/catalog';
 
 const ADDRESS = 'stations.address';
-function statusOf(s: Station, offline: boolean, match?: Match) {
-  // What was heard last says nothing about now.
-  if (offline) return { text: 'The server does not answer.', ok: false };
-  if (s.match_id && !match) return { text: 'Loading the match', ok: true };
-  if (!match) return { text: 'No match', ok: true };
-  if (match.status === 'completed') return { text: 'Finished. Choose the next match.', ok: true };
-  if (s.age === null || s.age > 6000) return { text: 'No game data', ok: false };
-  if (s.waiting) return { text: 'Waiting for a new map. CS2 still sends the previous game.', ok: false };
-  if (s.warning) return { text: s.warning, ok: false };
-  return { text: 'Receiving game data', ok: true };
-}
 
 /** The name saves on its own when the field is left. One that was not saved stays here and says so. */
 function StationName({ name, onSave }: { name: string; onSave: (name: string, was: string) => Promise<boolean> }) {
@@ -79,17 +68,16 @@ function StationApp({ station, host, onChanged }: { station: Station; host: stri
     try { await stationsApi.unpair(station.id); } catch (error) { showToast(apiError(error, 'Could not disconnect the app.'), 'error'); }
     onChanged();
   }
-  const state = !app ? '' : !app.online ? 'The app on the station PC is not connected.'
-    : app.problem || (app.restart ? 'CS2 has a new config. Restart CS2 on the station PC.' : `App connected. CS2 ${app.cs2 ? 'runs' : 'is closed'}, OBS ${app.obs ? 'runs' : 'is closed'}.`);
+  const state = app && appStatus(app);
   const address = host || (isLocal(location.hostname) ? '' : location.hostname);
   return (
     <div className="grid gap-1.5 border-t pt-2.5">
-      {app && <p role="status" className={cn('text-muted-foreground', (!app.online || app.problem || app.restart) && 'text-warning')}>{state}</p>}
+      {state && <p role="status" className={cn('text-muted-foreground', !state.ok && 'text-warning')}>{state.text}</p>}
       {code && <div role="status" className="grid gap-1">
-        <p>Open the app on the station PC, choose Station and enter:</p>
+        <p>Open the app on the station PC, choose Station, then {serverPC}, and enter the code. If it is not listed there, enter the address too.</p>
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
-          <dt className="text-muted-foreground">Address</dt><dd className="font-semibold">{address ? address + ':' + new URL(GSI_URL).port : <span className="font-normal text-warning">Enter the network address of the server PC above first.</span>}</dd>
           <dt className="text-muted-foreground">Code</dt><dd className="font-display text-xl font-bold tracking-widest">{code}</dd>
+          <dt className="text-muted-foreground">Address</dt><dd className="font-semibold">{address ? address + ':' + new URL(GSI_URL).port : <span className="font-normal text-warning">Enter the network address of the server PC above first.</span>}</dd>
         </dl>
         <p className="text-[13px] text-muted-foreground">It works once, for ten minutes.{desktopServer && ' Let other PCs connect must be on in the Settings of this app.'}</p></div>}
       <div className="flex flex-wrap gap-1.5">
@@ -116,7 +104,8 @@ function StationCard({ station, stations, host, offline, onChanged, onDelete }: 
   // A match that somebody else just created is not in the list yet.
   const unknown = !!station.match_id && !match;
   useEffect(() => { if (unknown) refresh(); }, [unknown, refresh]);
-  const status = statusOf(station, offline, match);
+  // What was heard last says nothing about now.
+  const status = offline ? { text: 'The server does not answer.', ok: false } : stationStatus(station, match);
   const ruled = Object.keys(station.rules ?? {}) as Scene[];
   const taken = new Set(stations.filter((s) => s.id !== station.id).map((s) => s.match_id));
   const open = [...live, ...upcomingOf(matches)].filter((m) => !taken.has(m.id) && m.id !== match?.id);

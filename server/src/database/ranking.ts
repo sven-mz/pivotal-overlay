@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import {addColumns} from './columns';
 
 export function initRanking(db:Database.Database) {
   for(const [table,cols] of Object.entries({
@@ -8,8 +9,7 @@ export function initRanking(db:Database.Database) {
     const fields=db.pragma('table_info('+table+')') as {name:string;notnull:number}[];
     if(fields.some(c=>c.name==='steam_id'&&c.notnull))
       db.exec('ALTER TABLE players ALTER COLUMN steam_id DROP NOT NULL');
-    for(const col of cols) if(!fields.some(c=>c.name===col.split(' ')[0]))
-      db.exec('ALTER TABLE '+table+' ADD COLUMN '+col);
+    addColumns(db,table,cols);
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS '+table+'_hltv ON '+table+'(hltv_profile)');
   }
 }

@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
-        input: ['index.html', 'scenes.html'].map(page => path.resolve(import.meta.dirname, page)),
+        input: ['index.html', 'scenes.html', 'app.html'].map(page => path.resolve(import.meta.dirname, page)),
         output: {
           entryFileNames: 'assets/js/[name]-[hash].js',
           // Each radar is a script of its own, because its SVG is loaded as text.

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -15,10 +14,7 @@ export const uploadsDir = file===':memory:' ? path.join(os.tmpdir(),'pivotal-ove
   : file ? path.join(path.resolve(path.dirname(file)),'uploads')
   : dataDir ? path.join(dataDir,'uploads') : path.join(__dirname,'../images/uploads');
 
-const ownHuds = path.join(__dirname,'../../huds');
+/** The ones that come with the program. */
+export const ownHuds = path.join(__dirname,'../../huds');
 /** One folder per HUD template. The folder name is its slug. */
 export const hudsDir = path.resolve(process.env.HUDS_DIR || (dataDir ? path.join(dataDir,'huds') : ownHuds));
-/** A new data folder starts with the template to copy and its guide. */
-export function seedHuds() {
-  if (dataDir && !process.env.HUDS_DIR && !fs.existsSync(hudsDir)) fs.cpSync(ownHuds,hudsDir,{recursive:true});
-}

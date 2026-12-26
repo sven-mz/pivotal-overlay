@@ -26,6 +26,24 @@ function invalid({ name, display_name, scale }: Record<string, unknown>) {
   if (number(scale) !== null && !(number(scale)! > 0)) return 'Use more than 0 units per pixel.';
 }
 
+/** What the form of a map sent, or why it cannot be saved like this. Empty fields become null. */
+function readMap(body: Record<string, any>) {
+  const error = invalid(body), zones = readZones(body.zones), pool = body.in_active_pool;
+  if (error) return { error };
+  const image = (url?: string) => url && url.trim() !== '' ? url : null;
+  const images = [image(body.icon_url), image(body.radar_url), image(body.radar_lower_url)];
+  if (zones === undefined) return { error: zonesError(body.zones) };
+  if (!imagesFit(...images)) return { error: imageError };
+  return { name: body.name.trim() as string, zones, threshold: number(body.threshold), active: pool === undefined || pool ? 1 : 0,
+    /** The code, name, pictures and place of the radar, in the order of both queries. */
+    basics: [body.name.trim(), body.display_name.trim(), ...images, number(body.pos_x), number(body.pos_y), number(body.scale)] };
+}
+function saveFailed(res: Response, error: any, action: 'create' | 'update') {
+  console.error(`Failed to ${action} map:`, error);
+  if (error.message?.includes('UNIQUE constraint failed')) return res.status(400).json({ error: 'Map name already exists' });
+  return res.status(500).json({ error: error.message || `Failed to ${action} map` });
+}
+
 const pictures = (id: unknown) => (db.prepare('SELECT icon_url, radar_url, radar_lower_url FROM cs2_maps WHERE id = ?').raw().get(id) ?? []) as unknown[];
 
 // Get all CS2 maps (optionally filter by active pool)
@@ -68,60 +86,30 @@ router.get('/:id', (req: Request, res: Response) => {
 // Create map
 router.post('/', (req: Request, res: Response) => {
   try {
-    const { name, display_name, icon_url, radar_url, radar_lower_url, pos_x, pos_y, scale, threshold, in_active_pool } = req.body;
-
-    const wrong = invalid(req.body);
-    if (wrong) return res.status(400).json({ error: wrong });
-
-    // Convert empty strings to null for optional fields
-    const iconUrl = icon_url && icon_url.trim() !== '' ? icon_url : null;
-    const radarUrl = radar_url && radar_url.trim() !== '' ? radar_url : null;
-    const radarLowerUrl = radar_lower_url && radar_lower_url.trim() !== '' ? radar_lower_url : null;
-    const posX = number(pos_x), posY = number(pos_y), mapScale = number(scale);
-    const activePool = in_active_pool !== undefined ? (in_active_pool ? 1 : 0) : 1;
-    const zones = readZones(req.body.zones);
-    if (zones === undefined) return res.status(400).json({ error: zonesError(req.body.zones) });
-
-    if (!imagesFit(iconUrl, radarUrl, radarLowerUrl)) return res.status(400).json({ error: imageError });
+    const map = readMap(req.body);
+    if (map.error !== undefined) return res.status(400).json({ error: map.error });
 
     const result = db.prepare(`
       INSERT INTO cs2_maps (name, display_name, icon_url, radar_url, radar_lower_url, pos_x, pos_y, scale, threshold, in_active_pool, zones)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(name.trim(), display_name.trim(), iconUrl, radarUrl, radarLowerUrl, posX, posY, mapScale, number(threshold), activePool, zones);
+    `).run(...map.basics, map.threshold, map.active, map.zones);
 
-    const map = db.prepare('SELECT * FROM cs2_maps WHERE id = ?').get(result.lastInsertRowid);
-    res.status(201).json(map);
+    res.status(201).json(db.prepare('SELECT * FROM cs2_maps WHERE id = ?').get(result.lastInsertRowid));
   } catch (error: any) {
-    console.error('Error creating map:', error);
-    if (error.message?.includes('UNIQUE constraint failed')) {
-      return res.status(400).json({ error: 'Map name already exists' });
-    }
-    res.status(500).json({ error: error.message || 'Failed to create map' });
+    saveFailed(res, error, 'create');
   }
 });
 
 // Update map
 router.put('/:id', (req: Request, res: Response) => {
   try {
-    const { name, display_name, icon_url, radar_url, radar_lower_url, pos_x, pos_y, scale, threshold, in_active_pool } = req.body;
-    const wrong = invalid(req.body);
-    if (wrong) return res.status(400).json({ error: wrong });
-
-    // Convert empty strings to null for optional fields
-    const iconUrl = icon_url && icon_url.trim() !== '' ? icon_url : null;
-    const radarUrl = radar_url && radar_url.trim() !== '' ? radar_url : null;
-    const radarLowerUrl = radar_lower_url && radar_lower_url.trim() !== '' ? radar_lower_url : null;
-    const posX = number(pos_x), posY = number(pos_y), mapScale = number(scale);
-    const activePool = in_active_pool !== undefined ? (in_active_pool ? 1 : 0) : 1;
-    const zones = readZones(req.body.zones);
-    if (zones === undefined) return res.status(400).json({ error: zonesError(req.body.zones) });
-
-    if (!imagesFit(iconUrl, radarUrl, radarLowerUrl)) return res.status(400).json({ error: imageError });
+    const map = readMap(req.body);
+    if (map.error !== undefined) return res.status(400).json({ error: map.error });
     const row = db.prepare('SELECT * FROM cs2_maps WHERE id = ?').get(req.params.id) as { name: string } | undefined;
     if (!row) return res.status(404).json(goneError('map'));
     if (changedSince(row, req.body.was)) return res.status(409).json(changedError);
     // The score follows the code that CS2 sends, so it would stop.
-    if (name.trim() !== row.name && db.prepare("SELECT 1 FROM match_maps WHERE map_id = ? AND status = 'live'").get(req.params.id))
+    if (map.name !== row.name && db.prepare("SELECT 1 FROM match_maps WHERE map_id = ? AND status = 'live'").get(req.params.id))
       return res.status(409).json({ error: 'CS2 is playing this map now, so its code cannot change. Save the code after the map.' });
     const before = pictures(req.params.id);
 
@@ -131,17 +119,12 @@ router.put('/:id', (req: Request, res: Response) => {
           pos_x = ?, pos_y = ?, scale = ?, threshold = CASE WHEN ? THEN ? ELSE threshold END, in_active_pool = ?,
           zones = CASE WHEN ? THEN ? ELSE zones END, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(name.trim(), display_name.trim(), iconUrl, radarUrl, radarLowerUrl, posX, posY, mapScale, Number('threshold' in req.body), number(threshold), activePool, Number('zones' in req.body), zones, req.params.id);
+    `).run(...map.basics, Number('threshold' in req.body), map.threshold, map.active, Number('zones' in req.body), map.zones, req.params.id);
     dropUploads(db, before);
 
-    const map = db.prepare('SELECT * FROM cs2_maps WHERE id = ?').get(req.params.id);
-    res.json(map);
+    res.json(db.prepare('SELECT * FROM cs2_maps WHERE id = ?').get(req.params.id));
   } catch (error: any) {
-    console.error('Error updating map:', error);
-    if (error.message?.includes('UNIQUE constraint failed')) {
-      return res.status(400).json({ error: 'Map name already exists' });
-    }
-    res.status(500).json({ error: error.message || 'Failed to update map' });
+    saveFailed(res, error, 'update');
   }
 });
 

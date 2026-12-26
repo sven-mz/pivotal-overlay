@@ -30,6 +30,9 @@ export default function HudPreview() {
   const [chosen,choose] = useState(0);
   const hud=huds.find(h=>h.id===chosen)||huds[0];
   const [problems,setProblems] = useState<{folder:string;error:string}[]>([]);
+  /** What the program has newer than the data folder, and the question about replacing it. */
+  const [outdated,setOutdated] = useState<{name:string;changed:boolean}[]>([]);
+  const [replacing,askUpdate] = useState<string>();
   /** An element that a live match shows, and the question about hiding it. */
   const [asked,ask] = useState<{hud:Hud;element:string;text:string}>();
   const [version,bump] = useState(0);
@@ -40,6 +43,7 @@ export default function HudPreview() {
       // A template that lost its folder stays until the page is loaded again, so nobody edits another one by mistake.
       setHuds(old=>[...h.data,...old.filter(o=>!h.data.some(n=>n.id===o.id)).map(o=>({...o,available:0,live:null}))]);
       setProblems(p.data.problems);
+      setOutdated(p.data.outdated);
       setSaved(s.data);
       next=setTimeout(()=>bump(n=>n+1),5000);
     },()=>showToast('Could not load the HUD.','error'));
@@ -52,6 +56,19 @@ export default function HudPreview() {
   const look=hud&&JSON.stringify([themed,hud.settings,hud.hidden,hud.config,hud.available,saved?.map(s=>[s.id,s.name,s.logo,s.color,s.group_name,s.seconds,s.placement,s.screens])]);
   // A list that was asked for before the save must not bring the old values back.
   const replace=(saved:Hud)=>{setHuds(list=>list.map(x=>x.id===saved.id?saved:x));bump(n=>n+1);};
+  async function update(live=false){
+    setSaving(true);
+    try{
+      await api.post('/huds/update',{live});
+      showToast('Template updated','success');
+      setOutdated([]);refresh();bump(n=>n+1);
+    }catch(error){
+      const text=liveQuestion(error);
+      if(text)askUpdate(text);
+      else showToast(apiError(error,'Could not update the template.'),'error');
+    }
+    finally{setSaving(false);}
+  }
   async function display(target:Hud,element:string,hide:boolean,live=false){
     setSaving(true);
     try{
@@ -80,6 +97,9 @@ export default function HudPreview() {
     </PageHeader>
     {problems.length>0&&<div role="alert" ><strong className="text-warning">Problems with HUD templates</strong>
       <ul className="mt-1">{problems.map(p=><li key={p.folder+p.error}><code>huds/{p.folder}</code>: {p.error}</li>)}</ul></div>}
+    {outdated.length>0&&<div role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <p>There is a newer version of {outdated.map((o,i)=><span key={o.name}>{i>0&&' and '}<code>huds/{o.name}</code></span>)}, the template to copy. Your own HUDs stay as they are.</p>
+      <Button variant="outline" disabled={saving} onClick={()=>update()}>Update template</Button></div>}
     {/* With enough room the settings stand beside the preview, which stays in view while they scroll. */}
     <div className="@container flex flex-1 flex-col">
     <div className="grid flex-1 content-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] @4xl:content-stretch">
@@ -110,6 +130,7 @@ export default function HudPreview() {
     </Band>
     </div>
     </div>
+    <ConfirmDialog open={!!replacing} onOpenChange={on=>{if(!on)askUpdate(undefined);}} title="Replace the template?" action="Replace template" onConfirm={()=>update(true)}>{replacing}</ConfirmDialog>
     <ConfirmDialog open={!!asked} onOpenChange={on=>{if(!on)ask(undefined);}} title="Hide it in a live match?" action="Hide it anyway" onConfirm={()=>asked&&display(asked.hud,asked.element,true,true)}>{asked?.text}</ConfirmDialog>
   </>;
 }

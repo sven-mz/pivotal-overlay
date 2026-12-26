@@ -2,19 +2,31 @@ import type Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
-type Reason = 'start' | 'map' | 'recovery';
+type Reason = 'start' | 'map' | 'recovery' | 'restore';
 /** All copies that are kept, and how many of them starts may take. Otherwise a server that keeps crashing would push out every copy of the show. */
 const KEEP = 20, STARTS = 8;
-const pattern = /^overlay-[\dTZ-]+-(start|map|recovery)\.db$/;
+const pattern = /^overlay-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z-(start|map|recovery|restore)\.db$/;
 let last: Promise<void> = Promise.resolve(), failure: string | undefined;
 
-const folder = (db: Database.Database) => db.memory ? undefined : path.join(path.dirname(path.resolve(db.name)), 'backups');
+/** The folder for the copies of a database file. */
+export const backupsOf = (file: string) => path.join(path.dirname(path.resolve(file)), 'backups');
+export const backupName = (reason: Reason) => `overlay-${new Date().toISOString().replace(/[:.]/g, '-')}-${reason}.db`;
+const folder = (db: Database.Database) => db.memory ? undefined : backupsOf(db.name);
 /** Newest first. The names begin with the time. */
 const copies = (dir: string) => fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => pattern.test(f)).sort().reverse() : [];
 
+/** All copies of a database with their time, newest first. */
+export function listBackups(db: Database.Database) {
+  const dir = folder(db);
+  return dir ? copies(dir).map(file => {
+    const [, day, h, m, s, ms, reason] = pattern.exec(file)!;
+    return {file, path: path.join(dir, file), time: Date.parse(`${day}T${h}:${m}:${s}.${ms}Z`), size: fs.statSync(path.join(dir, file)).size, reason: reason as Reason};
+  }) : [];
+}
+
 /** Writes to another name first, so a copy that broke off never looks like a whole one. Old copies go only after a new one is safe. */
 function finish(dir: string, part: string, reason: Reason) {
-  fs.renameSync(part, path.join(dir, `overlay-${new Date().toISOString().replace(/[:.]/g, '-')}-${reason}.db`));
+  fs.renameSync(part, path.join(dir, backupName(reason)));
   const all = copies(dir), starts = all.filter(f => f.endsWith('-start.db')).slice(STARTS);
   const rest = all.filter(f => !starts.includes(f));
   for (const file of [...starts, ...rest.slice(KEEP)]) fs.rmSync(path.join(dir, file), {force: true});

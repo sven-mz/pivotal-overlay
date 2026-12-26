@@ -2,6 +2,7 @@ import { Router } from 'express';
 import db from '../database/schema';
 import { changedError, changedSince } from '../database/changed';
 import { dropUploads } from '../database/uploads';
+import { outdatedHuds, updateHuds } from '../hudUpdates';
 import { liveWith } from '../onAir';
 import { readHidden, scenes } from '../production';
 import { hudsDir, hudSettings, invalidField, resolveConfig, syncHudTemplates, type Manifest } from '../database/hudTemplates';
@@ -42,7 +43,19 @@ router.get('/problems', (_req,res) => {
     const unknown = present(row).scenes.filter(s=>!(scenes as readonly string[]).includes(s));
     if (unknown.length) problems.push({folder:row.component,error:'hud.json names unknown scenes: '+unknown.join(', ')});
   }
-  res.json({folder:hudsDir,problems});
+  res.json({folder:hudsDir,problems,outdated:outdatedHuds()});
+});
+/** Brings the template to copy and its guide up to date. Own HUDs are never touched. */
+router.post('/update', (req,res) => {
+  const list = outdatedHuds(), changed = list.filter(o=>o.changed).map(o=>'huds/'+o.name);
+  const matches = list.map(o=>db.prepare('SELECT id FROM huds WHERE component=?').pluck().get(o.name) as number|undefined).map(id=>id&&liveWith(id)).filter(Boolean);
+  const text = [changed.length && `You have changed ${changed.join(' and ')}. The update replaces that. Your version is kept in the folder backups.`,
+    matches.length && `The template is on in a live match: ${matches.join(', ')}. The HUD changes there.`].filter(Boolean).join(' ');
+  if (text && req.body?.live!==true) return res.status(409).json({error:text,live:true});
+  try { updateHuds(); }
+  catch (e) { console.error('Updating the HUD template',e); return res.status(500).json({error:'The template could not be updated. Close programs that have its files open, then try again.'}); }
+  syncHudTemplates(db);
+  return res.json({updated:list.map(o=>o.name)});
 });
 router.get('/:id', (req,res) => {
   syncHudTemplates(db);

@@ -2,8 +2,10 @@ import { cloneElement, useContext, useEffect, useId, useRef, useState, type Form
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { imageUrl } from '@/config'
+import { FileButton } from './file-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/contexts/ToastContext'
 import { apiError, uploadApi } from '@/services/api'
 import { cn } from '@/lib/utils'
@@ -15,9 +17,9 @@ import { PageHeader } from './page'
 const blank = (f: HTMLInputElement | HTMLSelectElement) => f.required && !f.value.trim()
 /** Every form: title with a way back, sections, and a save bar that stays in view. `gone` says that the record was deleted meanwhile.
     While it is `loading` nothing can be typed or saved, because that would replace what is not shown yet.
-    A field can explain its limits with `data-error`. */
-export function FormPage({ title, back, onBack, dirty, saving, loading = false, gone, save, onSave, children }: {
-  title: string; back?: string; onBack?: () => void; dirty: boolean; saving: boolean; loading?: boolean; gone?: ReactNode
+    A field can explain its limits with `data-error`. `note` replaces what the bar says about changes. */
+export function FormPage({ title, back, onBack, dirty, saving, loading = false, gone, note, save, onSave, children }: {
+  title: string; back?: string; onBack?: () => void; dirty: boolean; saving: boolean; loading?: boolean; gone?: ReactNode; note?: string
   save: string; onSave: () => unknown; children: ReactNode
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -48,10 +50,10 @@ export function FormPage({ title, back, onBack, dirty, saving, loading = false, 
         <FormUploads.Provider value={count}><FormErrors.Provider value={errors}><fieldset disabled={loading} className="contents">{children}</fieldset></FormErrors.Provider></FormUploads.Provider>
         <div className="sticky bottom-0 z-10 mx-[calc(var(--gutter)*-1)] mt-auto flex flex-wrap items-center gap-2.5 border-t bg-card px-(--gutter) py-3">
           <span role="status" className={cn('mr-auto', bad ? 'text-destructive' : dirty ? 'text-warning' : 'text-muted-foreground')}>
-            {bad ? `Not saved. Check ${bad === 1 ? 'the marked field' : bad + ' fields'}.` : gone ? 'Cannot be saved' : loading ? 'Loading' : saving ? 'Saving' : uploads ? 'Uploading the image' : dirty ? 'Unsaved changes' : 'No changes'}
+            {bad ? `Not saved. Check ${bad === 1 ? 'the marked field' : bad + ' fields'}.` : note ? note : gone ? 'Cannot be saved' : loading ? 'Loading' : saving ? 'Saving' : uploads ? 'Uploading the image' : dirty ? 'Unsaved changes' : 'No changes'}
           </span>
           {back ? <Button asChild variant="outline"><Link to={back} {...(dirty && leaving)}>{dirty ? 'Cancel' : 'Back'}</Link></Button>
-            : <Button type="button" variant="outline" disabled={saving} onClick={onBack}>Cancel</Button>}
+            : onBack && <Button type="button" variant="outline" disabled={saving} onClick={onBack}>Cancel</Button>}
           <Button type="submit" disabled={saving || loading || uploads > 0 || !!gone}>{save}</Button>
         </div>
       </form>
@@ -81,6 +83,16 @@ export function Field({ id, label, hint, className, children }: { id: string; la
       {cloneElement(children, { id, 'aria-invalid': !!error, 'aria-describedby': note ? id + '-note' : undefined })}
       {note && <p id={id + '-note'} role={error ? 'alert' : undefined} className={cn('text-[13px] leading-[17px]', error ? 'text-destructive' : 'text-muted-foreground')}>{note}</p>}
     </div>
+  )
+}
+
+/** Something that is on or off, over the whole width of a section. */
+export function SwitchField({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex w-full items-center justify-between gap-3 pt-1 font-semibold">
+      <span>{label}{hint && <span className="block text-[13px] leading-[17px] font-normal text-muted-foreground">{hint}</span>}</span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
   )
 }
 
@@ -114,13 +126,7 @@ export function ImageField({ label, url, contain, wide, dark, onChange }: { labe
   return (
     <div className="flex w-full flex-wrap items-center gap-3">
       {url && <img src={imageUrl(url)} alt={label} className={cn('size-16 rounded-md', contain ? 'bg-[#e9ebef] object-contain p-1.5' : 'bg-muted object-cover', wide && 'w-40', dark && 'bg-[#101114]')} />}
-      <Button asChild variant="outline">
-        <label className={cn('focus-within:outline-2 focus-within:outline-ring', busy && 'pointer-events-none opacity-50')}>
-          {busy ? 'Uploading' : (url ? 'Replace ' : 'Upload ') + label.toLowerCase()}
-          <input type="file" className="sr-only" disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
-            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
-        </label>
-      </Button>
+      <FileButton accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onFiles={([f]) => upload(f)}>{busy ? 'Uploading' : (url ? 'Replace ' : 'Upload ') + label.toLowerCase()}</FileButton>
       {url && <Button type="button" variant="ghost" onClick={() => set('')}><X /> Remove</Button>}
       <span className="text-[13px] text-muted-foreground">PNG, JPG, WebP or SVG, up to 5 MB</span>
       <Field id={id} label={label + ' link'} hint="Optional, instead of an upload. A full https link, for example to a CDN." className="flex-[1_1_100%]">

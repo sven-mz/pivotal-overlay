@@ -1,7 +1,12 @@
-export function download(name:string,data:string,type:string){
+/** Saves what is behind a link. Without a name the server gives one. */
+export function save(url:string,name=''){
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  a.href=url;a.download=name;a.click();
+}
+export function download(name:string,data:string,type:string){
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  save(url,name);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 /** Spreadsheets must not run text as a formula. */
 export function cell(v:unknown){

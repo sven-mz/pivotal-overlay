@@ -7,11 +7,13 @@ export type Health = {age:number|null;held:boolean;outputs:number;warning?:strin
   /** Outputs on the fixed OBS link, whatever match they show now. */
   fixed?:number;
   /** The station of the match. `age` also counts data from the CS2 menu. */
-  station?:{name:string;age:number|null};
+  station?:{name:string;age:number|null;/** An app is paired with it, so its CS2 gets the observer keys. */app:boolean};
   /** CS2 plays a map that this match does not expect now. `urgent` when it is a real round. */
   wrong?:{kind:'other'|'again';map:string;name:string;text:string;urgent:boolean};
   /** Why the last automatic backup failed. */
   backup?:string;
+  /** CS2 did not release the fixed keys of the match yet. */
+  keysLeft?:boolean;
   absent?:{steamid:string;name:string;team:string;for:number}[]};
 
 export type Feed={health?:Health;latency:number};

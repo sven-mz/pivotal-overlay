@@ -4,7 +4,11 @@ contextBridge.exposeInMainWorld('settings', {
   save: values => ipcRenderer.invoke('settings:save', values),
   copy: text => ipcRenderer.invoke('settings:copy', text),
   update: () => ipcRenderer.invoke('settings:update'),
-  onUpdate: show => ipcRenderer.on('update', (_event, label) => show(label)),
+  onUpdate: show => {
+    const listen = (_event, label) => show(label)
+    ipcRenderer.on('update', listen)
+    return () => ipcRenderer.off('update', listen)
+  },
   station: () => ipcRenderer.invoke('settings:station'),
   folder: () => ipcRenderer.invoke('settings:folder'),
 })

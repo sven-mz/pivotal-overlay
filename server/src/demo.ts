@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import {matchExists} from './database/matches';
 import db, {initializeDatabase} from './database/schema';
 import {switched} from './matchEngine';
 import {mapStats} from './playerStats';
@@ -103,7 +104,7 @@ function finalState(rounds:ReturnType<typeof play>,received:number){
 /** Adds the example data. Returns false and changes nothing when the match is there already.
     Teams with the same name are used, and only an empty logo is filled in. */
 export const addDemo=db.transaction((now=Date.now())=>{
-  if(db.prepare('SELECT 1 FROM matches WHERE id=?').get(demoMatch))return false;
+  if(matchExists(demoMatch))return false;
   const maps=new Map((db.prepare('SELECT name,id FROM cs2_maps').all() as {name:string;id:number}[]).map(m=>[m.name,m.id]));
   const missing=veto.filter(v=>!maps.has(v.map)).map(v=>v.map);
   if(missing.length)throw Error('These maps are missing: '+missing.join(', ')+'. Add them under Tournaments, Maps.');

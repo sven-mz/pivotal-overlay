@@ -3,6 +3,7 @@ import {SERVER_URL} from '@/config';
 import KillFeed from '@/components/overlay/KillFeed';
 import Radar from '@/components/overlay/Radar';
 import type {MatchMap} from '@/types/catalog';
+import {bombDown} from './pivotal-one/rounds';
 import type {Hud,HudState} from './state';
 
 type Props={hud:Hud;state:HudState;maps:MatchMap[];settings:Record<string,string>;visible:boolean;playing:boolean;
@@ -35,7 +36,7 @@ export default function TemplateHud({hud,state,maps,settings,visible,playing,dev
       className="pointer-events-none absolute inset-0 size-full border-0" style={{visibility:visible?'inherit':'hidden',colorScheme:'normal'}}/>
     {playing&&hud.radar&&!hidden.includes('radar')&&game?.allplayers&&map?.map_radar_url&&map.map_pos_x!=null&&
       <div className="absolute [&>div]:bg-transparent" style={{left:hud.radar.left,top:hud.radar.top,width:hud.radar.size,height:hud.radar.size}}>
-        <Radar allPlayers={game.allplayers} grenades={game.grenades} bomb={game.bomb} spectatingId={game.player?.steamid} settings={settings}
+        <Radar allPlayers={game.allplayers} grenades={game.grenades} bomb={game.bomb} spectatingId={game.player?.steamid} zoom={bombDown(game)&&!hidden.includes('zoom')} settings={settings}
           mapData={{radar_url:map.map_radar_url,radar_lower_url:map.map_radar_lower_url||null,pos_x:map.map_pos_x,pos_y:map.map_pos_y,scale:map.map_scale,threshold:map.map_threshold??null}}/>
       </div>}
     {playing&&hud.killfeed&&!hidden.includes('feed')&&<div className="absolute" style={{right:hud.killfeed.right,top:hud.killfeed.top}}>

@@ -11,8 +11,9 @@ export function serverOf(text) {
   } catch { return undefined }
 }
 
-const run = (command, args) => new Promise(done => execFile(command, args, { windowsHide: true, maxBuffer: 1e7 }, (_error, out) => done(out || '')))
-const windows = process.platform === 'win32'
+/** What a program prints, empty if it fails. */
+export const run = (command, args) => new Promise(done => execFile(command, args, { windowsHide: true, maxBuffer: 1e7 }, (_error, out) => done(out || '')))
+export const windows = process.platform === 'win32'
 
 /** The programs that run, by the name of their file, with their process ID. */
 export async function programs() {
@@ -20,7 +21,7 @@ export async function programs() {
   return new Map(lines.map(line => windows ? /^"([^"]*)","(\d+)"/.exec(line) : /^(.+?)\s+(\d+)\s*$/.exec(line)).filter(Boolean).map(([, name, pid]) => [name.toLowerCase(), Number(pid)]))
 }
 /** When a program was started, or undefined if the system does not tell. */
-async function startOf(pid) {
+export async function startOf(pid) {
   const out = await run(...windows ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`]]
     : ['ps', ['-o', 'lstart=', '-p', String(pid)]])
   return Date.parse(out.trim()) || undefined
@@ -38,7 +39,7 @@ export class Station {
   /** Trades a code for the secret of the station. */
   async pair(address, code) {
     const server = serverOf(address)
-    if (!server) throw Error('Enter the address as the Stations page shows it, such as 192.168.1.20:3000.')
+    if (!server) throw Error('Choose the main PC, or enter its address as the Stations page shows it, such as 192.168.1.20:3000.')
     let answer
     try { answer = await this.post(server, 'pair', { code }) } catch {
       throw Error('The main PC does not answer. Check the address, and that Let other PCs connect is on in the Settings there.')
@@ -127,17 +128,13 @@ export class Station {
 
   /** The main PC only sends the token. Everything else in the files comes from this app. */
   install(server, token) {
-    if (!this.folder || !existsSync(this.folder)) {
-      if (Date.now() - (this.searched ?? 0) < 15000) return
-      this.searched = Date.now()
-      this.folder = this.tools.findCs2()
-    }
-    if (!this.folder) { this.pc.problem = 'CS2 was not found on the station PC.'; return }
+    const folder = this.tools.cs2Folder()
+    if (!folder) { this.pc.problem = 'CS2 was not found on the station PC.'; return }
     if (!/^\w{16,128}$/.test(token)) { this.pc.problem = 'The main PC has another version. Update both apps.'; return }
-    const { configName, gsiConfig, hudConfigs } = this.tools, config = path.join(this.folder, configName)
+    const { configName, gsiConfig, hudConfigs } = this.tools, config = path.join(folder, configName)
     try {
       for (const [name, text] of Object.entries({ [configName]: gsiConfig(server + '/api/gsi', token), ...hudConfigs })) {
-        const file = path.join(this.folder, name)
+        const file = path.join(folder, name)
         if (existsSync(file) && readFileSync(file, 'utf8') === text) continue
         writeFileSync(file, text)
       }

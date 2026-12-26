@@ -72,6 +72,8 @@ export interface CS2GameState {
   player?: CS2Player;
   // All players in the server (Required for Radar)
   allplayers?: Record<string, CS2Player>;
+  /** Steam IDs of the players who are talking. CS2 does not send this, only recordings made from a demo with voice have it. */
+  speaking?: string[];
   // Active grenade effects (Required for Smoke/Fire Radar)
   grenades?: Record<string, {
     owner: string;

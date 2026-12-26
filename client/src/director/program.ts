@@ -56,13 +56,13 @@ export type SavedRule=Rule&{was:Rule|null}|{remove:true;was:Rule};
 /** The same for limits, where only the changed ones are sent. */
 export type SavedCard=Partial<Card>&{was:Partial<Card>}|{remove:true;was:Card};
 /** Parts of the HUD that can be switched off. The server knows the same keys. */
-export const layers:Record<string,string>={score:'Score',radar:'Radar',feed:'Kill feed',teams:'Teams',stats:'Player stats',economy:'Economy',series:'Series',sponsor:'Sponsor',callouts:'Callouts',moments:'Round moments',logos:'Team logos'};
+export const layers:Record<string,string>={score:'Score',radar:'Radar',zoom:'Radar zoom on the bomb',feed:'Kill feed',teams:'Teams',stats:'Player stats',economy:'Economy',series:'Series',sponsor:'Sponsor',callouts:'Callouts',moments:'Round moments',logos:'Team logos'};
 /** Only Pivotal One draws these separately. */
 const details:Record<string,string>={money:'Player money',record:'Kills and deaths',utility:'Team utility',bomb:'Bomb timer',damage:'Damage numbers',habits:'Usual position'};
 export const layersOf=(component='pivotal-one')=>Object.entries(component==='pivotal-one'?{...layers,...details}:layers);
 /** The same layers, grouped by where they sit on the HUD. */
 const areas:[string,string[]][]=[['Score bar',['score','logos','series','callouts','bomb']],['Teams and players',['teams','money','record','utility','stats','habits']],
-  ['Map and action',['radar','feed','damage','moments']],['Scenes',['economy','sponsor']]];
+  ['Map and action',['radar','zoom','feed','damage','moments']],['Scenes',['economy','sponsor']]];
 export const layerGroups=(component='pivotal-one')=>{
   const all=Object.fromEntries(layersOf(component)),grouped=areas.flatMap(([,keys])=>keys);
   const rest=Object.keys(all).filter(k=>!grouped.includes(k));

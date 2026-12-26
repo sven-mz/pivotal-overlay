@@ -32,10 +32,12 @@ export const navigation: NavSection[] = [
     { name: 'Players', path: 'players' },
   ] },
   { name: 'Broadcast', icon: MonitorPlay, tabs: [
+    { name: 'Setup check', path: 'check' },
     { name: 'Stations', path: 'stations' },
     { name: 'Sponsors', path: 'sponsors' },
     { name: 'Cameras', path: 'cameras' },
     { name: 'HUD', path: 'huds' },
+    { name: 'Backups', path: 'backups' },
   ] },
 ]
 

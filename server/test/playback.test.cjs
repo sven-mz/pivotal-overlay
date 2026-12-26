@@ -41,7 +41,7 @@ const game=async()=>(await fetch(base+'/gsi/state/'+id)).json();
 function packets(map,rounds){
   const list=[],players=()=>Object.fromEntries(Array.from({length:10},(_,i)=>[String(i),{team:i<5?'CT':'T',name:'P'+i,observer_slot:i,
     state:{health:100,round_kills:0},match_stats:{kills:0,deaths:0,assists:0}}]));
-  const add=(t,phase,ct,index,round,allplayers)=>list.push({t,body:{map:{name:map,phase,round:index,team_ct:{score:ct},team_t:{score:0}},round:{phase:round,win_team:round==='over'?'CT':undefined},allplayers}});
+  const add=(t,phase,ct,index,round,allplayers)=>list.push({t,body:{map:{name:map,phase,round:index,team_ct:{score:ct},team_t:{score:0}},round:{phase:round,win_team:round==='over'?'CT':undefined},allplayers,speaking:['3']}});
   add(0,'warmup',0,0,undefined,players());
   for(let n=0;n<rounds;n++){
     const t=10000+n*20000,p=players();
@@ -80,6 +80,8 @@ test('a recording plays in a copy of its match and leaves the real one alone',as
   assert.equal((await call('PATCH',{round:3})).status,200);
   const third=await until(async()=>{const g=await game();return g.map?.round===2&&g;},'round 3');
   assert.deepEqual([third.map.team_ct.score,third.team1Side],[2,'T']);
+  // Who talks is not from CS2, but reaches the HUD with the rest.
+  assert.deepEqual(third.speaking,['3']);
   assert.ok(messages.some(m=>m.reset));
   const rounds=()=>db.prepare("SELECT data FROM rounds WHERE match_id=? AND map='de_mirage' ORDER BY n").pluck().all(id).map(r=>JSON.parse(r));
   assert.equal(rounds().length,2);
@@ -98,7 +100,7 @@ test('a recording plays in a copy of its match and leaves the real one alone',as
   const list=await (await fetch(base+'/matches')).json();
   assert.ok(!list.some(m=>m.id===id));
   assert.equal((await (await fetch(base+'/matches/'+id)).json()).team1_name,'Mouse');
-  assert.notEqual(pickCurrent(null,Date.now(),{seen:new Map([[id,Date.now()]]),held:new Set(),programs:new Map()}),id);
+  assert.notEqual(pickCurrent(null,Date.now(),match=>({seen:match===id?Date.now():undefined,held:false})),id);
   assert.equal(JSON.stringify(db.prepare("SELECT * FROM match_maps WHERE match_id='real'").all()),before);
 
   for(const bad of [{speed:3},{round:9},{round:'1'},{paused:1}])assert.equal((await call('PATCH',bad)).status,400);
@@ -220,6 +222,29 @@ test('a rehearsal ends only for somebody who means exactly that one',async()=>{
   assert.equal((await stop(next.data.key)).status,204);
 });
 
+test('a recording is only given out with the key, once, as the file it is',async()=>{
+  const file='real-2025-02-02T03-04-05.jsonl.gz',good=zlib.gzipSync('{"t":0,"body":{}}\n');
+  fs.writeFileSync(path.join(dir,file),good);
+  const ask=(name,key='test')=>fetch(base+'/recordings/'+encodeURIComponent(name)+'/download',{method:'POST',headers:{Authorization:'Bearer '+key}});
+  assert.equal((await ask(file,'wrong')).status,401);
+  assert.equal((await ask('../'+file)).status,404);
+  const {url}=await (await ask(file)).json(),link=new URL(url,base);
+  assert.equal((await fetch(link,{method:'HEAD'})).status,200);
+  const got=await fetch(link);
+  // The same name, so adding it again finds its match.
+  assert.equal(got.headers.get('content-disposition'),`attachment; filename=${file}`);
+  assert.equal(got.headers.get('content-encoding'),null);
+  assert.deepEqual(Buffer.from(await got.arrayBuffer()),good);
+  assert.equal((await fetch(link)).status,404);
+  // It may be deleted between the question and the download.
+  const late=new URL((await (await ask(file)).json()).url,base);
+  fs.rmSync(path.join(dir,file));
+  assert.equal((await fetch(late)).status,404);
+  let dropped=false;
+  const {offerDownload}=require('../dist/downloads'),old=new URL(offerDownload(()=>{},()=>{dropped=true;},5).url,base);
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual([dropped,(await fetch(old)).status],[true,404]);
+});
 test('recordings can be added and deleted, but not while they play',async()=>{
   const send=(method,file,body,key='test')=>fetch(base+'/recordings/'+encodeURIComponent(file),{method,headers:{'Content-Type':'application/gzip',Authorization:'Bearer '+key},body}).then(r=>r.status);
   const names=async()=>(await (await fetch(base+'/recordings')).json()).map(r=>r.file);
@@ -229,6 +254,7 @@ test('recordings can be added and deleted, but not while they play',async()=>{
   const added=(await (await fetch(base+'/recordings')).json()).find(r=>r.file===file);
   assert.deepEqual([added.name,added.modified],['Mouse vs Other',Date.parse('2025-01-02T03:04:05Z')]);
   assert.equal(await send('PUT',file.replace('.jsonl',' (1).jsonl'),good),409);
+  assert.equal(await send('PUT',file.replace('.gz',' (1).gz'),good),409);
   assert.equal(await send('PUT','notes.txt',good),400);
   assert.equal(await send('PUT','../up.jsonl.gz',good),400);
   assert.equal(await send('PUT','plain.jsonl.gz','hello'),400);

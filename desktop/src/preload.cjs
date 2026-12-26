@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('desktopApp', {
   settings: () => ipcRenderer.send('open-settings'),
   addToObs: id => ipcRenderer.invoke('obs:add', id),
   startCs2: port => ipcRenderer.invoke('cs2:start', port),
+  checkPc: port => ipcRenderer.invoke('pc:check', port),
   obsLogin: () => ipcRenderer.invoke('obs:login'),
   hotkeys: keys => ipcRenderer.invoke('hotkeys', keys),
   onHotkey: perform => {
@@ -12,7 +13,12 @@ contextBridge.exposeInMainWorld('desktopApp', {
     return () => ipcRenderer.off('hotkey', listen)
   },
 })
-const { key, address } = ipcRenderer.sendSync('key')
+const { key, address, stored } = ipcRenderer.sendSync('key')
+// The port was changed, and the storage of the old one comes along.
+if (stored) {
+  localStorage.clear()
+  for (const [name, value] of Object.entries(stored)) localStorage.setItem(name, value)
+}
 // The Stations page starts with the address of this PC, which can change. One that was entered there stays.
 const shown = localStorage.getItem('stations.address'), filled = localStorage.getItem('stations.address.app')
 if (!shown || shown === filled) for (const name of ['stations.address', 'stations.address.app']) {

@@ -5,9 +5,9 @@ import {NativeSelect} from '@/components/ui/native-select';
 import {useEdits} from '@/hooks/useEdits';
 import {autoScenes,ruleFor} from './automation';
 import {scenes,type Program,type Rule,type SavedRule,type Scene} from './program';
+import {help} from './text';
 
 const label='grid min-w-0 gap-1 text-[13px] leading-[17px] font-semibold';
-const help='text-[13px] leading-[17px] text-muted-foreground';
 const numbers=[['duration','Duration (seconds)'],['cooldown','Pause after (seconds)']] as const;
 
 type Props={rules:Program['rules'];own:Scene[];disabled?:boolean;note:(scene:Scene)=>string;remove:string;/** Resolves to whether the server took it. */onSave:(scene:Scene,rule:SavedRule)=>Promise<boolean>};

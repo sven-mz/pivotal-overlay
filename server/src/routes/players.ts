@@ -17,9 +17,17 @@ function validCamera(value: unknown) {
   } catch { return false; }
 }
 
+const cameraError = 'Use an HTTP(S) camera URL without credentials.';
 const isSteam = (v: unknown) => typeof v === 'string' && /^765611\d{11}$/.test(v);
 const steamError = 'A Steam ID has 17 digits and starts with 765611.';
 const country = (v: unknown) => typeof v === 'string' && v.trim().slice(0, 64) || null;
+/** The fields of the form that every save writes, in the order of both queries. */
+const basics = ({ steam_id, first_name, last_name, nickname, picture_url, team_id }: Record<string, any>) =>
+  [steam_id, first_name || '', last_name || '', nickname.trim(), picture_url || null, team_id || null];
+function saveFailed(res: Response, error: any, action: 'create' | 'update') {
+  if (error.message?.includes('UNIQUE constraint failed')) return res.status(409).json({ error: 'Player with this Steam ID already exists' });
+  return res.status(500).json({ error: `Failed to ${action} player` });
+}
 const picture = (id: unknown) => db.prepare('SELECT picture_url FROM players WHERE id = ?').pluck().get(id);
 
 type Known = { id: number; steam_id: string | null; team_id: number | null; team_name: string | null; is_coach: number; nickname: string };
@@ -103,8 +111,8 @@ router.get('/:id/positions', (req: Request, res: Response) => {
 // Create player
 router.post('/', (req: Request, res: Response) => {
   try {
-    if (!validCamera(req.body.camera_url)) return res.status(400).json({error:'Use an HTTP(S) camera URL without credentials.'});
-    const { steam_id, first_name, last_name, nickname, picture_url, team_id } = req.body;
+    if (!validCamera(req.body.camera_url)) return res.status(400).json({ error: cameraError });
+    const { steam_id, nickname, picture_url, team_id } = req.body;
 
     if (!steam_id || !String(nickname ?? '').trim()) {
       return res.status(400).json({ error: 'Steam ID and nickname are required' });
@@ -118,15 +126,12 @@ router.post('/', (req: Request, res: Response) => {
     const result = db.prepare(`
       INSERT INTO players (steam_id, first_name, last_name, nickname, picture_url, team_id, camera_url, is_coach, country)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(steam_id, first_name || '', last_name || '', nickname.trim(), picture_url || null, team_id || null, req.body.camera_url || null, Number(!!req.body.is_coach), country(req.body.country));
+    `).run(...basics(req.body), req.body.camera_url || null, Number(!!req.body.is_coach), country(req.body.country));
 
     const player = db.prepare('SELECT * FROM players WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(player);
   } catch (error: any) {
-    if (error.message?.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ error: 'Player with this Steam ID already exists' });
-    }
-    res.status(500).json({ error: 'Failed to create player' });
+    saveFailed(res, error, 'create');
   }
 });
 
@@ -186,8 +191,8 @@ router.post('/bulk', (req: Request, res: Response) => {
 // Update player
 router.put('/:id', (req: Request, res: Response) => {
   try {
-    if (!validCamera(req.body.camera_url)) return res.status(400).json({error:'Use an HTTP(S) camera URL without credentials.'});
-    const { steam_id, first_name, last_name, nickname, picture_url, team_id } = req.body;
+    if (!validCamera(req.body.camera_url)) return res.status(400).json({ error: cameraError });
+    const { steam_id, nickname, picture_url, team_id } = req.body;
 
     if (!imagesFit(picture_url)) return res.status(400).json({ error: imageError });
     const row = db.prepare('SELECT * FROM players WHERE id = ?').get(req.params.id) as Known | undefined;
@@ -208,7 +213,7 @@ router.put('/:id', (req: Request, res: Response) => {
           picture_url = ?, team_id = ?, camera_url = CASE WHEN ? THEN ? ELSE camera_url END,
           is_coach = COALESCE(?, is_coach), country = CASE WHEN ? THEN ? ELSE country END, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(steam_id, first_name || '', last_name || '', nickname.trim(), picture_url || null, team_id || null, Number("camera_url" in req.body), req.body.camera_url || null,
+    `).run(...basics(req.body), Number("camera_url" in req.body), req.body.camera_url || null,
       "is_coach" in req.body ? Number(!!req.body.is_coach) : null,
       Number('country' in req.body), country(req.body.country), req.params.id);
     dropUploads(db, [before]);
@@ -216,10 +221,7 @@ router.put('/:id', (req: Request, res: Response) => {
     const player = db.prepare('SELECT * FROM players WHERE id = ?').get(req.params.id);
     res.json(player);
   } catch (error: any) {
-    if (error.message?.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ error: 'Player with this Steam ID already exists' });
-    }
-    res.status(500).json({ error: 'Failed to update player' });
+    saveFailed(res, error, 'update');
   }
 });
 

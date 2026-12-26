@@ -42,6 +42,8 @@ Your first match:
 3. Open the scene for the match in OBS and press **Add to OBS**. The app says what to do if OBS is not ready for that.
 4. Enter `exec hud_off` in the CS2 console to hide the game's own HUD. It only works in demos, on GOTV and on your own server.
 
+Before a show, open **Broadcast > Setup check** in the admin. It checks CS2, its config, OBS, the overlay, the game data, the network and every paired station at once, and says what to do.
+
 Good to know:
 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
@@ -50,12 +52,12 @@ Good to know:
 - The Director has a window of its own. While it is only closed, it goes on switching OBS.
 - **Add to OBS** on a match puts the overlay into the scene that is open in OBS. In the Director, **OBS > Connect to OBS on this PC** needs no password.
 - **Start CS2** starts the game through Steam with `-netconport`, which the fixed observer keys need. Your launch options in Steam still count.
-- Add and delete recordings in the Director while no match is live, or under **Setup > Recording**.
+- Add, download and delete recordings in the Director while no match is live, or under **Setup > Recording**. A downloaded one keeps its name, so another PC with the same match knows it again.
 - The shortcuts of the Director can work while CS2 or OBS is in front. Switch that on in the Director under **Setup > Shortcuts**.
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
 - Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **Settings > Open data folder** opens. Updates and uninstalling leave it alone.
-- To take over the data of a project folder, quit the app, then copy the content of `server/data`, which includes the recordings, and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
+- To take over the data of a project folder or of another PC, use **Export data** there and **Import data** here, under **Broadcast > Backups**.
 - Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
 
 ## Run from the source
@@ -101,7 +103,7 @@ Keep the config file private, it contains a token. The folder is `game/csgo/cfg`
 
 ## Stations on other PCs
 
-In the Windows app, turn on **Let other PCs connect** under **Settings**, then install the app on the other PCs too and choose **Station** there. On the main PC, press **Pair station PC** on the Stations page and enter the address and the code on the station. The app then installs the CS2 config by itself, sets fixed observer keys and tells the main PC whether CS2 and OBS run. Press **Add to OBS** there once.
+In the Windows app, turn on **Let other PCs connect** under **Settings**, then install the app on the other PCs too and choose **Station** there. On the main PC, press **Pair station PC** on the Stations page. The station finds the main PC on its own, so choose it there and enter the code. If it is not listed, enter the address too: the search uses UDP port 47624, which some networks and firewalls block. The app then installs the CS2 config by itself, sets fixed observer keys and tells the main PC whether CS2 and OBS run. Press **Add to OBS** there once.
 
 Without the app on the station PC, go on with step 4. When you run it from the source, start here:
 
@@ -115,7 +117,7 @@ With 192.168.1.20 as the address of the server PC:
    ```
 
 2. Restart with `npm start`.
-3. Allow port 3000 in the Windows firewall, for the private network only.
+3. Allow port 3000 in the Windows firewall, for the private network only. For stations with the app, also allow UDP port 47624, so they find this PC on their own.
 4. Open the admin on port 3000 and enter the address on the Stations page before copying links and downloading configs.
 
 OBS links with port 5176 keep working, but on other PCs only if the firewall allows that port too.
@@ -143,6 +145,8 @@ To host the built client elsewhere, proxy `/api`, `/health`, `/huds`, `/images` 
 ## HUD templates
 
 Pivotal One is the built-in HUD. To make your own, copy `huds/starter`, change it and choose it in the event. Nothing has to be built or restarted. See [huds/README.md](huds/README.md).
+
+With a data folder of its own, as in the Windows app, an update leaves `huds` alone. If the new version has a newer `starter` or guide, **Broadcast > HUD** offers to update them. It asks first if you changed them, keeps the old version in `backups` and never touches your own HUDs.
 
 ## Development
 
@@ -178,12 +182,15 @@ To give the built-in HUD its own version of a scene, add a default React export 
 | --- | --- |
 | `npm start` | Build server and client and open the app |
 | `npm run dist` | Build the installer into `desktop/dist`, on Windows |
+| `npm run art` | Draw the pictures of the installer again, after a change to the logo or `installer-art.mjs`. Needs the packages in `client/` and Google Chrome |
 
 GitHub Actions builds the installer after every change to the code. It also updates an older version with it to try that out. Every build gets the next number, such as 0.3.17. A tag with a new minor version, such as `v0.4.0`, makes a draft release. Without Git, create the release with its tag on the website as a pre-release, which the updater ignores, and clear that mark once the build has added the files. Then raise the version in `desktop/package.json` to it, so later builds count on from there. Installed apps find the update once you publish that release.
 
 ## Backups
 
-The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. Uploaded images in `server/images/uploads` and recordings in `server/data/recordings` are not part of it. In the Windows app, all of this is in the data folder. **Help** in the app explains how to go back to a copy.
+The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. In the Windows app they are in the data folder. **Broadcast > Backups** in the admin lists them and goes back to one with **Restore**. It saves the current state first, restarts the server, and goes back on its own if the server cannot start with the backup.
+
+Uploaded images, HUD templates and recordings are not part of it. **Export data** on the same page saves everything as one `.tar.gz` file, and **Import data** takes it over on this or another PC. Import replaces the database and HUD templates with the same name, whose old version moves to `backups`. It never deletes images, recordings or other HUDs. The file holds the tokens of the CS2 configs, so keep it private. A server that was started without `npm start` or the app stops after a restore, so start it again by hand.
 
 ## Troubleshooting
 

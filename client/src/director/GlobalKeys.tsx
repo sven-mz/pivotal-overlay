@@ -5,8 +5,8 @@ import {NativeSelect} from '@/components/ui/native-select';
 import {shortcutOf} from './keys';
 import {offered,scenes,type Scene} from './program';
 import type {useGlobalKeys} from './useGlobalKeys';
+import {help} from './text';
 
-const help='text-[13px] leading-[17px] text-muted-foreground';
 const sceneOf=(action:string)=>action.startsWith('scene:')?action.slice(6) as Scene:undefined;
 
 export default function GlobalKeys({keys:{table,bind,recording,record,taken},actions}:{keys:ReturnType<typeof useGlobalKeys>;actions:Record<string,string>}){
@@ -24,14 +24,24 @@ export default function GlobalKeys({keys:{table,bind,recording,record,taken},act
       if(other)return say(key+' is already used for '+name(other)+'.');
       say('');bind(recording,key);record(undefined);
     };
+    // The shortcuts are off meanwhile, so a choice that is left open must not go on.
+    const end=()=>record(undefined),press=(e:Event)=>{if(!(e.target as Element).closest?.('[data-key]'))end();};
     window.addEventListener('keydown',listen,true);
-    return ()=>window.removeEventListener('keydown',listen,true);
+    window.addEventListener('pointerdown',press,true);
+    window.addEventListener('blur',end);
+    document.addEventListener('visibilitychange',end);
+    return ()=>{
+      window.removeEventListener('keydown',listen,true);
+      window.removeEventListener('pointerdown',press,true);
+      window.removeEventListener('blur',end);
+      document.removeEventListener('visibilitychange',end);
+    };
   });
   return <div className="grid gap-2 border-t pt-3">
     <label className="flex items-center gap-2 font-semibold"><input className="size-4" type="checkbox" checked={!!table.on} onChange={e=>bind('on',e.target.checked?'1':'')}/>Use in every program</label>
     <p className={help}>They work while CS2 or OBS is in front, and after this window was closed, but not before the Director was opened once. No other program gets these keys meanwhile.</p>
     {rows.map(action=><div key={action} className="flex items-center gap-1.5"><span className="min-w-0 flex-1 truncate">{name(action)}</span>
-      <Button variant="outline" size="sm" className="min-w-28" aria-label={'Key for '+name(action)} onClick={()=>{say('');record(recording===action?undefined:action);}}>
+      <Button variant="outline" size="sm" className="min-w-28" data-key aria-label={'Key for '+name(action)} onClick={()=>{say('');record(recording===action?undefined:action);}}>
         {recording===action?'Press a key':table[action]||'None'}</Button>
       <Button variant="ghost" size="icon" aria-label={'Remove the key for '+name(action)} disabled={!table[action]} onClick={()=>bind(action,'')}><X/></Button></div>)}
     <NativeSelect aria-label="Add a scene" value="" onChange={e=>{say('');record('scene:'+e.target.value);}}>

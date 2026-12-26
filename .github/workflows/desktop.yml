@@ -46,7 +46,7 @@ jobs:
           npm version "$minor.$env:GITHUB_RUN_NUMBER" --no-git-tag-version --allow-same-version
       - run: npm run dist
         working-directory: desktop
-      - run: node --test desktop/test/obs.test.mjs desktop/test/cs2.test.mjs
+      - run: node --test desktop/test/obs.test.mjs desktop/test/cs2.test.mjs desktop/test/firewall.test.mjs desktop/test/hotkey.test.mjs desktop/test/server.test.mjs desktop/test/store.test.mjs desktop/test/settings.test.mjs
       - name: Get OBS to try out its setup
         shell: pwsh
         env:

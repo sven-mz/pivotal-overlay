@@ -150,24 +150,24 @@ export function* rehearsalPackets(from=0):Generator<{t:number;body:Body}>{
     yield* hold(freeze,at=>({...buy,clock:'freezetime',left:freeze-at,bomb:{state:'carried',by}}));
     const fell=new Set<number>(),frags=names.map(()=>0),heads=names.map(()=>0);
     let done=0;
-    const defuser=[...names.keys()].find(i=>sideOf(i<5?1:2)==='CT'&&!falls.includes(i))??0;
-    yield* hold(length,at=>{
-      for(;done<kills.length&&kills[done].at<=at;done++){
+    /** Counts the kills up to a second of the round. */
+    const count=(until:number)=>{
+      for(;done<kills.length&&kills[done].at<=until;done++){
         const {killer,victim,headshot}=kills[done];
         fell.add(victim);frags[killer]++;total[killer].kills++;total[killer].score+=2;total[victim].deaths++;
         if(headshot)heads[killer]++;
       }
+    };
+    const defuser=[...names.keys()].find(i=>sideOf(i<5?1:2)==='CT'&&!falls.includes(i))??0;
+    yield* hold(length,at=>{
+      count(at);
       const planted=plants&&at>=plantAt,defusing=r.ending==='defuse'&&at>=length-5;
       return {...base,map:'live',round:'live',clock:defusing?'defuse':planted?'bomb':'live',left:defusing?length-at:planted?plantAt+40-at:115-at,fell,frags,heads,
         watched:kills[Math.min(done,kills.length-1)].killer,planted:planted?'planted':undefined,
         bomb:defusing?{state:'defusing',by:defuser,left:plantAt+40-at}:planted?{state:'planted',by,left:plantAt+40-at}:plants&&at>=plantAt-3?{state:'planting',by}:fell.has(by)?undefined:{state:'carried',by}};
     });
     // Kills that fall on the very end of the round.
-    for(;done<kills.length;done++){
-      const {killer,victim,headshot}=kills[done];
-      fell.add(victim);frags[killer]++;total[killer].kills++;total[killer].score+=2;total[victim].deaths++;
-      if(headshot)heads[killer]++;
-    }
+    count(Infinity);
     const win=sideOf(r.winner),best=[...names.keys()].filter(i=>(i<5?1:2)===r.winner).sort((a,b)=>frags[b]-frags[a])[0];
     score[r.winner-1]++;lost[r.winner-1]=0;lost[2-r.winner]++;total[best].mvps++;
     wins[index+1]=(win==='CT'?'ct':'t')+'_win_'+r.ending;

@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {CS2GameState} from '@/types/gamestate';
-import {bombTimes} from './rounds';
+import {bombDown,bombTimes} from './rounds';
 
 /** Follows the bomb. Remembers when it will explode, because a defuse replaces that countdown. */
 export function useBomb(game:CS2GameState|null|undefined){
@@ -8,7 +8,7 @@ export function useBomb(game:CS2GameState|null|undefined){
   const [fuse,setFuse]=useState<{round:string;end:number}|null>(null);
   const key=map?.name+'/'+map?.round;
   const defusing=bomb?.state==='defusing';
-  const planted=round?.phase==='live'&&(round.bomb==='planted'||bomb?.state==='planted'||defusing);
+  const planted=bombDown({round,bomb});
   const known=received&&fuse?.round===key?(fuse.end-received)/1000:undefined;
   const times=bombTimes(defusing,bomb?.countdown,clock?.phase_ends_in,known);
   if(planted&&!defusing&&received&&times.left!=null){

@@ -1,34 +1,12 @@
 import db from './database/schema';
+import {observerKeys} from './observerKeys';
 
-export {configName,hudConfigs,gsiConfig,findCs2,safeName,sendConsole,keyCommands} from './thisPc';
+export {configName,hudConfigs,gsiConfig,findCs2,cs2Folder,safeName} from './thisPc';
 
 /* ---------- Players in the game data: coaches and spectator keys ---------- */
 
 type Live = {name?:string;team?:string;observer_slot?:number;[key:string]:unknown};
 type Players = Record<string,Live>;
-
-export function installObserver() {
-  db.exec(`CREATE TABLE IF NOT EXISTS observer_slots (
-    match_id TEXT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE, slots TEXT NOT NULL, station INTEGER, port INTEGER)`);
-  const columns = (db.pragma('table_info(observer_slots)') as {name:string}[]).map(c=>c.name);
-  for (const column of ['station','port']) if (!columns.includes(column)) db.exec(`ALTER TABLE observer_slots ADD COLUMN ${column} INTEGER`);
-}
-/** Steam ID to number key, 0 being the tenth. */
-export function fixedSlots(id:string):Record<string,number> {
-  const row = db.prepare('SELECT slots FROM observer_slots WHERE match_id=?').get(id) as {slots:string}|undefined;
-  return row ? JSON.parse(row.slots) : {};
-}
-/** The station whose CS2 has the keys of a match, null for the PC of the server. Undefined without fixed keys. */
-export const keysAt = (id:string) => db.prepare('SELECT station,port FROM observer_slots WHERE match_id=?').get(id) as {station:number|null;port:number|null}|undefined;
-export function saveSlots(id:string,slots:Record<string,number>,station:number|null=null,port:number|null=null) {
-  db.transaction(()=>{
-    db.prepare('DELETE FROM observer_slots WHERE match_id=?').run(id);
-    if (!Object.keys(slots).length) return;
-    // A CS2 has the keys of one match only.
-    if (station!==null) db.prepare('DELETE FROM observer_slots WHERE station=?').run(station);
-    db.prepare('INSERT INTO observer_slots(match_id,slots,station,port) VALUES (?,?,?,?)').run(id,JSON.stringify(slots),station,port);
-  })();
-}
 
 /** CS2 counts spectator slots from 0, the keys start at 1. A full server shows which of the two arrived:
     the five players of a side are 0 to 4 in one case and 1 to 5 in the other. */
@@ -52,7 +30,7 @@ export function seat(id:string,body:{allplayers?:Players;player?:Live & {steamid
   if (!allplayers) return {allplayers,player,coaches:undefined};
   fromZero = countsFromZero(allplayers) ?? fromZero;
   const marked = new Set(db.prepare('SELECT steam_id FROM players WHERE is_coach=1 AND steam_id IS NOT NULL').pluck().all() as string[]);
-  const fixed = fixedSlots(id), taken = new Set(Object.values(fixed));
+  const fixed = observerKeys.slots(id), taken = new Set(Object.values(fixed));
   const key = (steam:string,slot:unknown) => {
     if (steam in fixed) return fixed[steam];
     if (!Number.isInteger(slot)) return undefined;

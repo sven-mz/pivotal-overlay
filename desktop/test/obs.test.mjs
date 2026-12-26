@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { addOverlay, obsLogin, withObs } from '../src/obs.js'
+import { addOverlay, findOverlays, obsLogin, withObs } from '../src/obs.js'
 
 const { WebSocketServer } = createRequire(import.meta.url)('../../server/node_modules/ws')
 const folder = mkdtempSync(path.join(tmpdir(), 'obs-')), config = path.join(folder, 'plugin_config/obs-websocket/config.json')
@@ -13,7 +13,7 @@ afterEach(() => { rmSync(folder, { recursive: true, force: true }); mkdirSync(pa
 const url = 'http://127.0.0.1:3000/overlay/live'
 
 /** An OBS with these scenes, each a list of its sources, and the links of the browser sources. */
-function fake({ scenes = { Game: [] }, links = {}, preview, canvas = [1920, 1080] } = {}) {
+function fake({ scenes = { Game: [] }, links = {}, groups = {}, preview, canvas = [1920, 1080] } = {}) {
   const log = []
   const request = async (type, data) => {
     if (!type.startsWith('Get')) log.push([type, data])
@@ -22,7 +22,8 @@ function fake({ scenes = { Game: [] }, links = {}, preview, canvas = [1920, 1080
       case 'GetCurrentProgramScene': return { currentProgramSceneName: Object.keys(scenes)[0] }
       case 'GetSceneList': return { scenes: Object.keys(scenes).map(sceneName => ({ sceneName })) }
       case 'GetInputList': return { inputs: [{ inputName: 'Camera', inputKind: 'dshow_input' }, ...Object.keys(links).map(inputName => ({ inputName, inputKind: 'browser_source' }))] }
-      case 'GetSceneItemList': return { sceneItems: scenes[data.sceneName].map(sourceName => ({ sourceName })) }
+      case 'GetSceneItemList': return { sceneItems: scenes[data.sceneName].map(sourceName => ({ sourceName, isGroup: sourceName in groups })) }
+      case 'GetGroupSceneItemList': return { sceneItems: groups[data.sceneName].map(sourceName => ({ sourceName })) }
       case 'GetInputSettings': return { inputSettings: { url: links[data.inputName] } }
       case 'GetVideoSettings': return { baseWidth: canvas[0], baseHeight: canvas[1] }
       default: return { sceneItemId: 7 }
@@ -50,6 +51,12 @@ test('the same link is never added twice, and is reused in another scene', async
   await addOverlay(elsewhere.request, url, no)
   assert.deepEqual(elsewhere.log, [['CreateSceneItem', { sceneName: 'Next', sourceName: 'HUD' }]])
 })
+test('overlays are found in every scene and in groups, and nothing is changed', async () => {
+  const { log, request } = fake({ scenes: { Game: ['HUD'], Break: ['Chat'], Next: ['All'] }, groups: { All: ['HUD'] }, links: { HUD: url, Chat: 'https://example.com/chat' } })
+  assert.deepEqual(await findOverlays(request), [{ scene: 'Game', link: url }, { scene: 'Next', link: url }])
+  assert.deepEqual(log, [])
+  assert.deepEqual(await findOverlays(fake().request), [])
+})
 test('another overlay in the scene is only replaced after a yes', async () => {
   const obs = () => fake({ scenes: { Game: ['HUD'] }, links: { HUD: 'http://localhost:5176/overlay/station/1' } })
   const kept = obs()
@@ -68,6 +75,9 @@ test('the login comes from the settings of OBS', async () => {
   await assert.rejects(obsLogin(folder, false), /^Error: Start OBS, then/)
   put({ server_enabled: false, server_password: 'secret', alerts_enabled: true })
   await assert.rejects(obsLogin(folder, true), /Enable WebSocket server/)
+  assert.equal(JSON.parse(readFileSync(config, 'utf8')).server_enabled, false)
+  // The setup check only looks.
+  await assert.rejects(obsLogin(folder, false, false), /^Error: Start OBS\. In OBS/)
   assert.equal(JSON.parse(readFileSync(config, 'utf8')).server_enabled, false)
   // While OBS is closed the app switches the server on itself, and keeps what else was set.
   await assert.rejects(obsLogin(folder, false), /^Error: Start OBS, then/)

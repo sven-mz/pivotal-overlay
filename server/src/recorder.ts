@@ -53,6 +53,9 @@ export async function stopRecording(id:string) {
   return {recording:false,last:r.file,packets:r.packets};
 }
 
+/** Before the server ends on purpose, so every file is whole. */
+export const stopRecordings = () => Promise.allSettled([...running.keys()].map(stopRecording));
+
 /** Keeps a packet of a running recording. CS2 repeats an unchanged state as a heartbeat, that is kept only as time passing. */
 export function recordPacket(id:string,body:Record<string,unknown>,now=Date.now()) {
   const r = running.get(id);
@@ -79,9 +82,9 @@ export function listRecordings() {
   }).sort((a,b)=>b.modified-a.modified);
 }
 
-/** The name a file gets here, or undefined if it is no recording. Browsers number a file that was downloaded twice. */
+/** The name a file gets here, or undefined if it is no recording. Browsers number a file that was downloaded twice, some of them before the last ending only. */
 export function recordingName(name:string) {
-  const file = name.replace(/ ?\(\d+\)(?=\.jsonl\.gz$)/,'');
+  const file = name.replace(/ ?\(\d+\)(?=(\.jsonl)?\.gz$)/,'');
   return /^\w[\w .-]{0,200}\.jsonl\.gz$/.test(file) ? file : undefined;
 }
 /** Adds a file from elsewhere. Resolves to why that was not possible, or to nothing. */
