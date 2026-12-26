@@ -25,6 +25,12 @@ export class Pages {
     return this.settings.owns(url) ? new URL(url).pathname : undefined
   }
 
+  /** Light or dark, as chosen in the menu of the admin. */
+  async theme() {
+    const win = this.all.find(w => this.pathOf(w))
+    try { return await win?.webContents.executeJavaScript("localStorage.getItem('pivotal-theme')") } catch { /* The page is just loading. */ }
+  }
+
   /** Pages of the overlay may open each other. Everything else belongs in the browser. */
   guard(contents) {
     contents.setWindowOpenHandler(({ url }) => {

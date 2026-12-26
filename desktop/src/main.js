@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseEnv } from 'node:util'
+import { serveClient } from './app-files.js'
 import { isPort, startCs2 } from './cs2.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Pages } from './pages.js'
@@ -25,9 +26,10 @@ let tray, starting = 0, quitting = false
 const settings = new Settings(folder)
 const pages = new Pages({ settings, icon, isQuitting: () => quitting,
   onHidden: () => tray.displayBalloon?.({ icon, title: 'Pivotal Overlay keeps running', content: 'The overlay stays on. To stop it, choose Quit here.' }) })
-const settingsWin = new SmallWindow('settings', { width: 560, height: 740, title: 'Settings', icon })
+const settingsWin = new SmallWindow('settings', { width: 900, height: 780, title: 'Settings', icon },
+  { query: async () => await pages.theme() === 'light' ? { theme: 'light' } : {} })
 /** The small window that asks what this PC is for, and shows a station how it is. Without an answer there is nothing to keep running. */
-const pcWin = new SmallWindow('pc', { width: 520, height: 600, icon }, () => { if (!settings.values.mode) app.exit() })
+const pcWin = new SmallWindow('pc', { width: 900, height: 720, icon }, { onClosed: () => { if (!settings.values.mode) app.exit() } })
 
 const runtime = app.isPackaged ? path.join(process.resourcesPath, 'runtime') : path.join(here, '../runtime')
 const server = new Server({
@@ -264,6 +266,7 @@ else {
   // Windows shows notifications only for a known app.
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {
+    serveClient(path.join(runtime, 'client/dist'))
     settings.load()
     tray = new Tray(icon.resize({ width: 32, height: 32 }))
     tray.setToolTip('Pivotal Overlay')
