@@ -178,6 +178,7 @@ To give the built-in HUD its own version of a scene, add a default React export 
 | --- | --- |
 | `npm start` | Build server and client and open the app |
 | `npm run dist` | Build the installer into `desktop/dist`, on Windows |
+| `npm run art` | Draw the pictures of the installer again, after a change to the logo or `installer-art.mjs`. Needs the packages in `client/` and Google Chrome |
 
 GitHub Actions builds the installer after every change to the code. It also updates an older version with it to try that out. Every build gets the next number, such as 0.3.17. A tag with a new minor version, such as `v0.4.0`, makes a draft release. Without Git, create the release with its tag on the website as a pre-release, which the updater ignores, and clear that mark once the build has added the files. Then raise the version in `desktop/package.json` to it, so later builds count on from there. Installed apps find the update once you publish that release.
 

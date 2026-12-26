@@ -12,6 +12,7 @@
   "scripts": {
     "stage": "node stage.mjs",
     "start": "npm run stage && electron .",
+    "art": "node installer-art.mjs",
     "dist": "npm run stage -- win32-x64 && electron-builder --win --x64 --publish never"
   },
   "build": {
