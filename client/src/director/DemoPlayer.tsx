@@ -8,7 +8,7 @@ import {NativeSelect} from '@/components/ui/native-select';
 import {useLive} from '@/contexts/LiveContext';
 import {mapName,matchName} from '@/lib/match';
 import {cn} from '@/lib/utils';
-import api,{apiError} from '@/services/api';
+import api,{apiError,startDownload} from '@/services/api';
 import {clock,demoMatch,sampleMap,roundAt,roundName,type PlaybackRound} from './playback';
 
 type State={state:'idle'|'loading'|'ready'|'failed';/** Names this rehearsal, so a command never reaches another one. */key?:string;/** Director windows that have it open. */windows?:number;error?:string;file?:string;position:number;duration:number;paused:boolean;ended:boolean;speed:number;invented?:boolean;rounds:PlaybackRound[]};
@@ -78,6 +78,11 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
     if(problems.length)fail(problems.join(' '));
     changed(n=>n+1);add(false);
   }
+  async function fetchFile({file}:Recorded){
+    fail(undefined);
+    try{await startDownload('/recordings/'+encodeURIComponent(file)+'/download',undefined,headers(secret));}
+    catch(e){fail(apiError(e,'The recording could not be downloaded.'));changed(n=>n+1);}
+  }
   async function erase({file}:Recorded){
     fail(undefined);
     try{await api.delete('/recordings/'+encodeURIComponent(file),headers(secret));pick('');}
@@ -101,6 +106,7 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
     <div className={cn('flex flex-wrap items-center gap-2',sample&&'justify-center')}>
       <Button asChild variant="outline" size="sm" className={cn((disabled||adding)&&'pointer-events-none opacity-50')}><label><Plus aria-hidden/>{adding?'Adding':'Add recordings'}
         <input type="file" className="sr-only" multiple accept=".gz" disabled={disabled||adding} onChange={e=>{const files=[...e.target.files??[]];e.target.value='';if(files.length)upload(files);}}/></label></Button>
+      {chosen&&<Button variant="outline" size="sm" disabled={disabled} onClick={()=>fetchFile(chosen)}>Download recording</Button>}
       {chosen&&<Button variant="destructive" size="sm" disabled={disabled||loading||adding} onClick={()=>remove(chosen)}>Delete recording</Button>}
     </div>
     <ConfirmDialog open={!!deleting} onOpenChange={on=>{if(!on)remove(undefined);}} title="Delete this recording?" action="Delete recording" onConfirm={()=>deleting&&erase(deleting)}>

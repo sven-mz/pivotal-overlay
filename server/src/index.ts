@@ -32,6 +32,7 @@ import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
 import { dataDir, desktop, seedHuds } from './paths';
 import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,addRecording,recordingName,recordingsDir,playback,sourceOf} from './recorder';
+import {downloadsRouter,offerDownload} from './downloads';
 import {playbackRouter} from './playback';
 
 const app = express();
@@ -236,6 +237,14 @@ app.put('/api/recordings/:file',async(req,res)=>{
     return res.headersSent||req.destroyed?undefined:res.status(500).json({error:'The recording could not be saved. Check the free disk space.'});
   }
 });
+/** With the key, unlike the list: a recording is the whole game with every position, and no overlay needs it. */
+app.post('/api/recordings/:file/download',(req,res)=>{
+  const found=listRecordings().find(r=>r.file===req.params.file);
+  if(!found) return res.status(404).json({error:'This recording is gone.'});
+  if(found.recording) return res.status(409).json({error:'This recording is still running. Stop it first.'});
+  return res.json(offerDownload(out=>out.download(path.join(recordingsDir,found.file),found.file,error=>{if(error&&!out.headersSent)out.sendStatus(404);})));
+});
+app.use('/api/downloads',downloadsRouter);
 app.delete('/api/recordings/:file',(req,res)=>{
   const found=listRecordings().find(r=>r.file===req.params.file);
   if(!found) return res.sendStatus(204);

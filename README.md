@@ -52,7 +52,7 @@ Good to know:
 - The Director has a window of its own. While it is only closed, it goes on switching OBS.
 - **Add to OBS** on a match puts the overlay into the scene that is open in OBS. In the Director, **OBS > Connect to OBS on this PC** needs no password.
 - **Start CS2** starts the game through Steam with `-netconport`, which the fixed observer keys need. Your launch options in Steam still count.
-- Add and delete recordings in the Director while no match is live, or under **Setup > Recording**.
+- Add, download and delete recordings in the Director while no match is live, or under **Setup > Recording**. A downloaded one keeps its name, so another PC with the same match knows it again.
 - The shortcuts of the Director can work while CS2 or OBS is in front. Switch that on in the Director under **Setup > Shortcuts**.
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.

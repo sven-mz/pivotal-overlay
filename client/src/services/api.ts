@@ -1,6 +1,7 @@
 import type { Card, Program } from '@/director/program';
 import type { Replay } from '@/lib/replay';
 import axios from 'axios';
+import { save } from '@/lib/csv';
 import { desktopServer, SERVER_URL } from '../config';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
@@ -44,6 +45,12 @@ api.interceptors.response.use(undefined, error => {
   if (error.response?.status === 401) clearAdminKey();
   return Promise.reject(error);
 });
+
+/** Saves a file that the server only gives out with the admin key. The answer holds a link that works once. */
+export async function startDownload(path: string, body?: object, config?: object) {
+  const { data } = await api.post<{ url: string }>(path, body, config);
+  save(SERVER_URL + data.url);
+}
 
 export type Saved = { created: number; updated: number };
 /** What an import would do. `changes` has a line for every record that gets other values. */
