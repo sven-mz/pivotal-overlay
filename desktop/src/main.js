@@ -1,13 +1,15 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { renameSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { isPort, startCs2 } from './cs2.js'
+import { presses, repeatTime, SLOWEST } from './hotkey.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Server } from './server.js'
 import { Station } from './station.js'
+import { readSettings, writeSettings } from './store.js'
 import { Updates } from './updates.js'
 
 const here = import.meta.dirname
@@ -37,6 +39,9 @@ const server = new Server({
   folder, version: app.getVersion(), onDown: failed,
 })
 
+// The server reads this file itself, but Steam and CS2 are also looked for here. What is set already wins, as there.
+try { process.loadEnvFile(path.join(server.data, '.env')) } catch { /* Most have none. */ }
+
 /** What touches CS2 on this PC. */
 const tools = createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js'))
 const station = new Station({
@@ -49,9 +54,23 @@ const station = new Station({
 const pcState = () => ({ mode: settings.mode, paired: !!settings.station, server: settings.station?.server,
   station: { ...station.state, name: station.state.name ?? settings.station?.name, age: station.state.age ?? null }, pc: station.pc, version: app.getVersion(), update: updates.label })
 
-function save() {
-  mkdirSync(folder, { recursive: true })
-  writeFileSync(file, JSON.stringify(settings, null, 2), { mode: 0o600 })
+function save() { writeSettings(file, settings) }
+/** Takes over the saved settings. Returns whether the app can go on. */
+function load() {
+  for (;;) {
+    try {
+      const saved = readSettings(file)
+      // Before there were stations, every app was the main one. Without a file, the first start asks what this PC is for.
+      if (saved) settings = { ...settings, mode: 'main', ...saved }
+      return true
+    } catch (error) {
+      const answer = dialog.showMessageBoxSync({ type: 'error', message: 'The settings could not be read.',
+        detail: `${error.message}\n\nStart over keeps the file as settings.json.old. This PC then gets a new admin key, and a station must be paired again.`,
+        buttons: ['Try again', 'Start over', 'Quit'], defaultId: 0, cancelId: 2, noLink: true })
+      if (answer === 2) return false
+      if (answer === 1) try { renameSync(file, file + '.old') } catch { /* Then the question comes again. */ }
+    }
+  }
 }
 
 /** Pages of the overlay may open each other. Everything else belongs in the browser. */
@@ -249,20 +268,16 @@ ipcMain.on('go', (event, page) => {
   if (page.startsWith('/director/')) openDirector(page)
   else if (page.startsWith('/admin/')) open(page)
 })
+/** Until the PC has said how fast its keys repeat, the slowest is assumed. */
+let repeat = SLOWEST
 /** Keys that reach the Director while another program is in front. Returns the actions whose key was not free. */
 ipcMain.handle('hotkeys', (event, keys) => {
   const director = windows.director?.webContents
   if (event.sender !== director || !isOwn(event.senderFrame?.url) || !Array.isArray(keys)) return
   globalShortcut.unregisterAll()
   return keys.filter(([action, key]) => {
-    let last = 0
     try {
-      return !globalShortcut.register(key, () => {
-        // A key that is held down repeats, after up to a second, and must not switch back and forth.
-        const held = Date.now() - last < 1050
-        last = Date.now()
-        if (!held) director.send('hotkey', action)
-      })
+      return !globalShortcut.register(key, presses(() => { if (!director.isDestroyed()) director.send('hotkey', action) }, () => repeat))
     } catch { return true }
   }).map(([action]) => action)
 })
@@ -357,8 +372,8 @@ else {
   // Windows shows notifications only for a known app.
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {
-    // Before there were stations, every app was the main one.
-    try { settings = { ...settings, mode: 'main', ...JSON.parse(readFileSync(file, 'utf8')) } } catch { /* The first start asks what this PC is for. */ }
+    if (!load()) return app.exit()
+    repeatTime().then(time => { repeat = time })
     tray = new Tray(icon.resize({ width: 32, height: 32 }))
     tray.setToolTip('Pivotal Overlay')
     tray.on('click', () => front())

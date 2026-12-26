@@ -47,7 +47,7 @@ function stop(code) {
 
 function build(name, script) {
   console.log(`Building the ${name}...`)
-  if (spawnSync(process.execPath, script, { cwd: path.join(root, name), stdio: ['ignore', 'ignore', 'inherit'] }).status === 0) return
+  if (spawnSync(process.execPath, script, { cwd: path.join(root, name), stdio: ['ignore', 'inherit', 'inherit'] }).status === 0) return
   console.error(`The ${name} could not be built.`)
   process.exit(1)
 }

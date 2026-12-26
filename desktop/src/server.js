@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { startOf } from './station.js'
 
 const wait = ms => new Promise(done => setTimeout(done, ms))
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
@@ -14,6 +15,8 @@ export class Server {
     this.data = path.join(this.folder, 'data')
     this.log = path.join(this.folder, 'server.log')
     this.state = path.join(this.folder, 'server.json')
+    /** From before the app reads the .env in the data folder. The server reads that itself, so a change there counts at its next start. */
+    this.env = { ...process.env }
     /** Restarts after a crash, so a server that keeps crashing is reported. */
     this.crashes = []
     this.wanted = false
@@ -30,9 +33,9 @@ export class Server {
     clearInterval(this.watch)
     const old = this.saved()
     // The process ID may belong to another program by now, so only the answer of the server itself counts.
-    let answer
+    let answer, own
     // It may have been left in the middle of its start.
-    for (const end = Date.now() + 10000; old && alive(old.pid) && !(answer = await this.health(old.port)) && Date.now() < end;) await wait(300)
+    for (const end = Date.now() + 10000; old && alive(old.pid) && !(answer = await this.health(old.port)) && (own ??= await this.owns(old.pid)) && Date.now() < end;) await wait(300)
     if (answer && answer.instance === old.instance) {
       this.pid = old.pid
       if (old.version !== this.version || old.settings !== JSON.stringify(settings)) await this.stop()
@@ -46,6 +49,12 @@ export class Server {
     try { return JSON.parse(readFileSync(this.state, 'utf8')) } catch { return undefined }
   }
 
+  /** Whether a process can be the saved one. The state is written right after the start, so a later process got its ID afterwards. */
+  async owns(pid) {
+    const written = statSync(this.state).mtimeMs
+    return !(await startOf(pid) > written + 2000)
+  }
+
   async launch(settings) {
     this.launching = true
     try { await this.spawn(settings) } finally { this.launching = false }
@@ -55,7 +64,7 @@ export class Server {
     const { port, network, key } = settings
     mkdirSync(this.data, { recursive: true })
     try { if (statSync(this.log).size > 5e6) renameSync(this.log, this.log + '.old') } catch { /* There is no log yet. */ }
-    const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DESKTOP_APP: '1' }
+    const env = { ...this.env, ELECTRON_RUN_AS_NODE: '1', DESKTOP_APP: '1' }
     // Settings of a development copy on this PC must not reach the app.
     for (const name of ['OVERLAY_DB', 'HUDS_DIR', 'RECORDINGS_DIR', 'WS_PORT', 'CLIENT_PORT', 'CLIENT_ORIGINS']) delete env[name]
     const instance = randomBytes(16).toString('hex')
