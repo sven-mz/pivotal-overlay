@@ -23,7 +23,7 @@ type Step = [from:string,to:string];
 let trying = false;
 
 const pause = (ms:number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
-function move(from:string,to:string) {
+export function move(from:string,to:string) {
   fs.mkdirSync(path.dirname(to),{recursive:true});
   for (let i = 0;;i++) {
     try {return fs.renameSync(from,to);}
@@ -50,12 +50,15 @@ function write(state:{steps:Step[];undone?:boolean}) {
 /** The files that belong to a database that was not closed. */
 const beside = (file:string) => ['-journal','-wal','-shm'].map(end=>file+end);
 
+/** Where HUD folders go that are replaced. */
+export const keptHuds = () => path.join(backupsOf(databaseFile),'huds-'+backupName('restore').slice(8,-11));
+
 function plan() {
   const steps:Step[] = [], file = path.resolve(databaseFile), list = (name:string) => fs.existsSync(path.join(ready,name)) ? fs.readdirSync(path.join(ready,name)) : [];
   // Names of images and recordings are never used twice, so one that is here is the same. Nothing is taken away: older backups still need them.
   for (const [name,dir] of [['uploads',uploadsDir],['recordings',recordingsDir]]) for (const f of list(name))
     if (!fs.existsSync(path.join(dir,f))) steps.push([path.join(ready,name,f),path.join(dir,f)]);
-  const kept = path.join(backupsOf(file),'huds-'+backupName('restore').slice(8,-11));
+  const kept = keptHuds();
   for (const f of list('huds')) {
     const from = path.join(ready,'huds',f), to = path.join(hudsDir,f);
     if (fs.existsSync(to)) {

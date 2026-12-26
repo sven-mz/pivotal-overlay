@@ -146,6 +146,8 @@ To host the built client elsewhere, proxy `/api`, `/health`, `/huds`, `/images` 
 
 Pivotal One is the built-in HUD. To make your own, copy `huds/starter`, change it and choose it in the event. Nothing has to be built or restarted. See [huds/README.md](huds/README.md).
 
+With a data folder of its own, as in the Windows app, an update leaves `huds` alone. If the new version has a newer `starter` or guide, **Broadcast > HUD** offers to update them. It asks first if you changed them, keeps the old version in `backups` and never touches your own HUDs.
+
 ## Development
 
 ```
