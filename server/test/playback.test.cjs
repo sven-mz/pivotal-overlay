@@ -219,3 +219,29 @@ test('a rehearsal ends only for somebody who means exactly that one',async()=>{
   assert.equal((await stop(next.data.key)).status,204);
   assert.equal((await stop(next.data.key)).status,204);
 });
+
+test('recordings can be added and deleted, but not while they play',async()=>{
+  const send=(method,file,body,key='test')=>fetch(base+'/recordings/'+encodeURIComponent(file),{method,headers:{'Content-Type':'application/gzip',Authorization:'Bearer '+key},body}).then(r=>r.status);
+  const names=async()=>(await (await fetch(base+'/recordings')).json()).map(r=>r.file);
+  const file='real-2025-01-02T03-04-05.jsonl.gz',good=zlib.gzipSync(packets('de_mirage',2).map(p=>JSON.stringify(p)).join('\n')+'\n');
+  assert.equal(await send('PUT',file,good,'wrong'),401);
+  assert.equal(await send('PUT',file,good),201);
+  const added=(await (await fetch(base+'/recordings')).json()).find(r=>r.file===file);
+  assert.deepEqual([added.name,added.modified],['Mouse vs Other',Date.parse('2025-01-02T03:04:05Z')]);
+  assert.equal(await send('PUT',file.replace('.jsonl',' (1).jsonl'),good),409);
+  assert.equal(await send('PUT','notes.txt',good),400);
+  assert.equal(await send('PUT','../up.jsonl.gz',good),400);
+  assert.equal(await send('PUT','plain.jsonl.gz','hello'),400);
+  assert.equal(await send('PUT','other.jsonl.gz',zlib.gzipSync('{"a":1}\n')),400);
+  assert.equal(fs.readdirSync(dir).some(f=>f.endsWith('.part')),false);
+  await call('DELETE');
+  assert.equal((await call('POST',{file})).status,202);
+  assert.equal((await ready()).state,'ready');
+  assert.equal(await send('DELETE',file),409);
+  await call('DELETE');
+  assert.equal(await send('DELETE',file,undefined,'wrong'),401);
+  assert.equal(await send('DELETE',file),204);
+  assert.equal((await names()).includes(file),false);
+  assert.equal(await send('DELETE','../../package.json'),204);
+  assert.ok(fs.existsSync(path.join(__dirname,'../package.json')));
+});

@@ -79,7 +79,7 @@ export function playbackRouter({receive,clear,close,windows}:Tools){
 
   const packets=(s:Session,from=0)=>s.file===rehearsal?rehearsalPackets(from):readRecording(path.join(recordingsDir,s.file),from);
   function stop(){
-    session=undefined;playback.source=null;
+    session=undefined;playback.source=playback.file=null;
     remove();close(id);
   }
 
@@ -132,7 +132,7 @@ export function playbackRouter({receive,clear,close,windows}:Tools){
   function fail(s:Session,error:unknown){
     if(session!==s)return;
     console.error('Playback',s.file,error);
-    s.run++;s.loading=false;s.paused=true;
+    s.run++;s.loading=false;s.paused=true;playback.file=null;
     s.error='The recording cannot be played: '+(error instanceof Error?error.message:'unknown error');
     remove();close(id);
   }
@@ -186,7 +186,7 @@ export function playbackRouter({receive,clear,close,windows}:Tools){
 
   function begin(file:string,source:string){
     if(session)close(id,true);
-    playback.source=source;
+    playback.source=source;playback.file=file;
     session={key:randomUUID(),file,source,loading:true,duration:0,starts:[],rounds:[],at:0,since:0,paused:false,ended:false,speed:1,run:0};
     void load(session);
   }

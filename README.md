@@ -44,7 +44,7 @@ The installer contains everything, Node is not needed. Get it from the releases 
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
 - Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **Settings > Open data folder** opens. Updates and uninstalling leave it alone.
-- To take over the data of a project folder, quit the app, then copy the content of `server/data` and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
+- To take over the data of a project folder, quit the app, then copy the content of `server/data`, which includes the recordings, and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
 - Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
 
 ## Quick start

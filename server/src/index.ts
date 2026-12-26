@@ -29,7 +29,7 @@ import hudsRouter from './routes/huds';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
 import { dataDir, desktop, seedHuds } from './paths';
-import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,playback,sourceOf} from './recorder';
+import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,addRecording,recordingName,recordingsDir,playback,sourceOf} from './recorder';
 import {playbackRouter} from './playback';
 
 const app = express();
@@ -212,6 +212,28 @@ app.get('/api/recordings',(_req,res)=>res.set('Cache-Control','no-store').json(l
   const name=match&&db.prepare('SELECT t1.name||\' vs \'||t2.name FROM matches m JOIN teams t1 ON t1.id=m.team1_id JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?').pluck().get(match);
   return {...r,name:name||null};
 })));
+/** The body is the file itself. */
+app.put('/api/recordings/:file',async(req,res)=>{
+  const file=recordingName(req.params.file);
+  if(!file) return res.status(400).json({error:'Choose a recording. Its name ends in .jsonl.gz.'});
+  try{
+    const problem=await addRecording(file,req);
+    if(problem==='exists') return res.status(409).json({error:'This recording is already here.'});
+    if(problem) return res.status(400).json({error:'This file is not a recording of game data.'});
+    return res.status(201).json({file});
+  }catch(error){
+    console.error('Adding a recording',error);
+    return res.headersSent||req.destroyed?undefined:res.status(500).json({error:'The recording could not be saved. Check the free disk space.'});
+  }
+});
+app.delete('/api/recordings/:file',(req,res)=>{
+  const found=listRecordings().find(r=>r.file===req.params.file);
+  if(!found) return res.sendStatus(204);
+  if(found.recording) return res.status(409).json({error:'This recording is still running. Stop it first.'});
+  if(playback.file===found.file) return res.status(409).json({error:'This recording is being played. Stop the rehearsal first.'});
+  try{fs.unlinkSync(path.join(recordingsDir,found.file));return res.sendStatus(204);}
+  catch(error){console.error('Deleting a recording',error);return res.status(500).json({error:'The recording could not be deleted.'});}
+});
 /** Matches whose keys are on their way to CS2. */
 const binding=new Set<string>();
 const byKey=(slots:unknown)=>JSON.stringify(Object.entries(slots??{}).sort(([a],[b])=>a<b?-1:1));
