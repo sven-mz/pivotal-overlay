@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { CS2GameState } from "../../types/gamestate";
 import { SERVER_URL, imageUrl } from "../../config";
 import { radarFit, radarKey, radarUrl, readPalette } from "./radarTheme";
+import { bombView, easeView, wholeRadar } from "./radarZoom";
 import { GRENADE_ICONS, EQUIPMENT_ICONS } from "../../utils/overlay";
 
 // --- Type Definitions ---
@@ -19,6 +20,8 @@ interface RadarProps {
   spectatingId?: string;
   /** Rings the players whom the planted bomb would kill where they stand. */
   blast?: boolean;
+  /** Goes closer to the planted bomb, as far as everyone alive stays in the picture. */
+  zoom?: boolean;
   mapData: {
     radar_url: string;
     radar_lower_url?: string | null;
@@ -48,6 +51,10 @@ const EXPLOSION_START_RADIUS = 10;
 const EXPLOSION_GROWTH_FACTOR = 30;
 const EXPLOSION_DURATION = 800; // ms
 const LERP_SPEED = 8;
+/** Most of a zoom takes about 0.6 seconds at this speed. */
+const ZOOM_SPEED = 5;
+/** Room for a dot with its rings and pip at the edge of a zoomed radar. */
+const ZOOM_MARGIN = 26;
 const DEATH_FADE_DURATION = 2500;
 
 interface InterpolatedPlayer {
@@ -87,7 +94,7 @@ const parseVector = (posStr: string | undefined): { x: number; y: number; z: num
 };
 
 
-export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, settings, spectatingId, blast = false }: RadarProps) {
+export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, settings, spectatingId, blast = false, zoom = false }: RadarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const images = useRef<{ upper: CanvasImageSource | null; lower: CanvasImageSource | null }>({ upper: null, lower: null });
@@ -96,7 +103,8 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
   const iconImages = useRef<Record<string, HTMLImageElement>>({});
 
   // Refs for animation loop state (avoids re-renders)
-  const stateRef = useRef({ allPlayers, bomb, grenades, settings, spectatingId, blast });
+  const stateRef = useRef({ allPlayers, bomb, grenades, settings, spectatingId, blast, zoom });
+  const view = useRef(wholeRadar(RADAR_SIZE));
   const renderState = useRef<Record<string, InterpolatedPlayer>>({});
   const lastFrameTime = useRef<number>(performance.now());
   const deathMarkers = useRef<Map<string, DeathMarker>>(new Map());
@@ -109,8 +117,8 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
 
   // Update refs when props change
   useEffect(() => {
-    stateRef.current = { allPlayers, bomb, grenades, settings, spectatingId, blast };
-  }, [allPlayers, bomb, grenades, settings, spectatingId, blast]);
+    stateRef.current = { allPlayers, bomb, grenades, settings, spectatingId, blast, zoom };
+  }, [allPlayers, bomb, grenades, settings, spectatingId, blast, zoom]);
 
 
 
@@ -190,6 +198,20 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
     let frameId: number;
 
     // --- Drawing Helper Functions ---
+
+    /** Draws around a point of the map. What is drawn keeps its size when the radar zooms. */
+    const drawAt = (p: { x: number; y: number }, paint: () => void) => {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(view.current.span / RADAR_SIZE, view.current.span / RADAR_SIZE);
+      paint();
+      ctx.restore();
+    };
+
+    const drawGrenadeIcon = (icon: HTMLImageElement, p: { x: number; y: number }) => drawAt(p, () => {
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(icon, -GRENADE_ICON_SIZE / 2, -GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
+    });
 
     const drawBackground = (activeRadar: CanvasImageSource | null) => {
       if (activeRadar === images.current.lower && images.current.upper &&
@@ -275,30 +297,21 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
           } else {
             const icon = iconImages.current["smoke"];
             if (icon) {
-              ctx.save();
-              ctx.globalAlpha = 0.85;
-              ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-              ctx.restore();
+              drawGrenadeIcon(icon, gp);
             }
           }
         } else if (g.type === "frag" || g.type === "flashbang") {
           if (!isStationary) {
             const icon = iconImages.current[g.type];
             if (icon) {
-              ctx.save();
-              ctx.globalAlpha = 0.85;
-              ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-              ctx.restore();
+              drawGrenadeIcon(icon, gp);
             }
           }
         } else if (g.type === "decoy" || g.type === "firebomb") {
           const iconKey = g.type === "firebomb" ? "firebomb" : "decoy";
           const icon = iconImages.current[iconKey];
           if (icon) {
-            ctx.save();
-            ctx.globalAlpha = 0.85;
-            ctx.drawImage(icon, gp.x - GRENADE_ICON_SIZE / 2, gp.y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-            ctx.restore();
+            drawGrenadeIcon(icon, gp);
           }
         }
       });
@@ -351,17 +364,17 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
         }
         if (!isOnActiveLayer(m.z)) return;
 
-        ctx.save();
-        ctx.globalAlpha = 1 - age / DEATH_FADE_DURATION;
-        ctx.strokeStyle = m.team === "CT" ? ctColor : tColor;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(m.x - DEATH_MARKER_SIZE, m.y - DEATH_MARKER_SIZE);
-        ctx.lineTo(m.x + DEATH_MARKER_SIZE, m.y + DEATH_MARKER_SIZE);
-        ctx.moveTo(m.x + DEATH_MARKER_SIZE, m.y - DEATH_MARKER_SIZE);
-        ctx.lineTo(m.x - DEATH_MARKER_SIZE, m.y + DEATH_MARKER_SIZE);
-        ctx.stroke();
-        ctx.restore();
+        drawAt(m, () => {
+          ctx.globalAlpha = 1 - age / DEATH_FADE_DURATION;
+          ctx.strokeStyle = m.team === "CT" ? ctColor : tColor;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-DEATH_MARKER_SIZE, -DEATH_MARKER_SIZE);
+          ctx.lineTo(DEATH_MARKER_SIZE, DEATH_MARKER_SIZE);
+          ctx.moveTo(DEATH_MARKER_SIZE, -DEATH_MARKER_SIZE);
+          ctx.lineTo(-DEATH_MARKER_SIZE, DEATH_MARKER_SIZE);
+          ctx.stroke();
+        });
       });
     };
 
@@ -382,65 +395,66 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
         const doomed = showBlast && player?.state?.health_c4_preview === 0;
         const edge = rim + (doomed ? BLAST_RING : 0);
 
-        if (doomed) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, edge, 0, Math.PI * 2);
-          ctx.fillStyle = BLAST_COLOR;
-          ctx.fill();
-        }
+        drawAt(p, () => {
+          if (doomed) {
+            ctx.beginPath();
+            ctx.arc(0, 0, edge, 0, Math.PI * 2);
+            ctx.fillStyle = BLAST_COLOR;
+            ctx.fill();
+          }
 
-        if (watched) {
+          if (watched) {
+            ctx.beginPath();
+            ctx.arc(0, 0, rim, 0, Math.PI * 2);
+            ctx.fillStyle = "white";
+            ctx.fill();
+          }
+
+          // Direction pip
+          ctx.save();
+          ctx.rotate(p.yaw);
+          ctx.shadowBlur = 3;
+          ctx.shadowColor = "rgba(0,0,0,0.5)";
           ctx.beginPath();
-          ctx.arc(p.x, p.y, rim, 0, Math.PI * 2);
+          ctx.moveTo(edge - 2, -5);
+          ctx.lineTo(edge + 7, 0);
+          ctx.lineTo(edge - 2, 5);
+          ctx.closePath();
           ctx.fillStyle = "white";
           ctx.fill();
-        }
+          ctx.restore();
 
-        // Direction pip
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.yaw);
-        ctx.shadowBlur = 3;
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
-        ctx.beginPath();
-        ctx.moveTo(edge - 2, -5);
-        ctx.lineTo(edge + 7, 0);
-        ctx.lineTo(edge - 2, 5);
-        ctx.closePath();
-        ctx.fillStyle = "white";
-        ctx.fill();
-        ctx.restore();
-
-        // Player circle
-        ctx.save();
-        ctx.shadowBlur = 5;
-        ctx.shadowColor = "rgba(0,0,0,0.6)";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, DOT_RADIUS, 0, Math.PI * 2);
-        const carrier = Object.values(player?.weapons || {}).some((w) => w.type === "C4");
-        ctx.fillStyle = carrier ? BOMB_CARRIER_COLOR : p.color;
-        ctx.fill();
-        // A flashed player turns white, as strongly as the flash hit.
-        const flashed = Math.min(1, (player?.state?.flashed || 0) / 255);
-        if (flashed > 0) {
-          ctx.shadowColor = "transparent";
-          ctx.fillStyle = `rgba(255, 255, 255, ${flashed})`;
+          // Player circle
+          ctx.save();
+          ctx.shadowBlur = 5;
+          ctx.shadowColor = "rgba(0,0,0,0.6)";
+          ctx.beginPath();
+          ctx.arc(0, 0, DOT_RADIUS, 0, Math.PI * 2);
+          const carrier = Object.values(player?.weapons || {}).some((w) => w.type === "C4");
+          ctx.fillStyle = carrier ? BOMB_CARRIER_COLOR : p.color;
           ctx.fill();
-        }
-        ctx.strokeStyle = "#101114";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+          // A flashed player turns white, as strongly as the flash hit.
+          const flashed = Math.min(1, (player?.state?.flashed || 0) / 255);
+          if (flashed > 0) {
+            ctx.shadowColor = "transparent";
+            ctx.fillStyle = `rgba(255, 255, 255, ${flashed})`;
+            ctx.fill();
+          }
+          ctx.strokeStyle = "#101114";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
 
-        // Player number (observer_slot)
-        const slot = player?.observer_slot;
-        if (slot !== undefined) {
-          ctx.fillStyle = "#101114";
-          ctx.font = "bold 15px Arial, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(slot.toString(), p.x, p.y + 1);
-        }
+          // Player number (observer_slot)
+          const slot = player?.observer_slot;
+          if (slot !== undefined) {
+            ctx.fillStyle = "#101114";
+            ctx.font = "bold 15px Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(slot.toString(), 0, 1);
+          }
+        });
       });
     };
 
@@ -457,31 +471,27 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
       const icon = iconImages.current[iconKey];
       const bombSize = isPlanted ? BOMB_PLANTED_ICON_SIZE : BOMB_ICON_SIZE;
 
-      if (icon) {
-        ctx.save();
+      drawAt(bPos, () => {
         ctx.shadowBlur = 4;
         ctx.shadowColor = "rgba(0,0,0,0.5)";
-        ctx.drawImage(icon, bPos.x - bombSize / 2, bPos.y - bombSize / 2, bombSize, bombSize);
-        ctx.restore();
-      } else {
-        // Fallback: red square
-        ctx.save();
-        ctx.shadowBlur = 4;
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
-        ctx.fillStyle = "#ff0000";
-        ctx.fillRect(bPos.x - 5, bPos.y - 5, 10, 10);
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(bPos.x - 5, bPos.y - 5, 10, 10);
-        ctx.restore();
-      }
+        if (icon) {
+          ctx.drawImage(icon, -bombSize / 2, -bombSize / 2, bombSize, bombSize);
+        } else {
+          // Fallback: red square
+          ctx.fillStyle = "#ff0000";
+          ctx.fillRect(-5, -5, 10, 10);
+          ctx.strokeStyle = "white";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-5, -5, 10, 10);
+        }
+      });
     };
 
     const draw = (now: number) => {
       const dt = (now - lastFrameTime.current) / 1000;
       lastFrameTime.current = now;
 
-      const { allPlayers: players, bomb: bData, grenades: gData, settings: conf, spectatingId: specId, blast: showBlast } =
+      const { allPlayers: players, bomb: bData, grenades: gData, settings: conf, spectatingId: specId, blast: showBlast, zoom: closer } =
         stateRef.current;
       const timestamp = Date.now();
       const ctColor = conf.ct_color || "#3b82f6";
@@ -565,9 +575,20 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
         return isViewingLower === (z < splitZ);
       };
 
-      // 3. Draw everything
+      // 3. Go closer while the bomb is planted
+      const onPicture = (p: { x: number; y: number }) => ({ x: fit.x * RADAR_SIZE + p.x * fit.scale, y: fit.y * RADAR_SIZE + p.y * fit.scale });
+      const bombVec = closer ? parseVector(bData?.position) : null;
+      const target = bombVec
+        ? bombView(onPicture(worldToCanvas(bombVec.x, bombVec.y)), Object.values(renderState.current).map(onPicture), RADAR_SIZE, ZOOM_MARGIN * fit.scale)
+        : wholeRadar(RADAR_SIZE);
+      view.current = easeView(view.current, target, 1 - Math.exp(-ZOOM_SPEED * dt));
+      const { x: viewX, y: viewY, span } = view.current;
+
+      // 4. Draw everything
       ctx.clearRect(0, 0, RADAR_SIZE, RADAR_SIZE);
       ctx.save();
+      ctx.scale(RADAR_SIZE / span, RADAR_SIZE / span);
+      ctx.translate(span / 2 - viewX, span / 2 - viewY);
       ctx.translate(fit.x * RADAR_SIZE, fit.y * RADAR_SIZE);
       ctx.scale(fit.scale, fit.scale);
       drawBackground(activeRadar);
@@ -579,7 +600,7 @@ export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, 
       drawPlayers(players, isOnActiveLayer, specId, showBlast);
       ctx.restore();
 
-      // 4. Update previous state
+      // 5. Update previous state
       prevGrenades.current = gData || {};
 
       frameId = requestAnimationFrame(draw);

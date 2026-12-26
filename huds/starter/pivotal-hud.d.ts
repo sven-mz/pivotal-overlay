@@ -97,7 +97,7 @@ export interface HudState {
   kills: Kill[];
   /** Set while the Director shows a clutch or duel. `solo` is the Steam ID of the last player. */
   clutch: { duel: boolean; label: string; solo: string | null } | null;
-  /** `hidden` names the layers switched off in the Director or on the HUD page: score, radar, feed, teams, stats, economy, series, sponsor, callouts, moments, logos. Logos are already empty then. */
+  /** `hidden` names the layers switched off in the Director or on the HUD page: score, radar, zoom (of the radar on the planted bomb), feed, teams, stats, economy, series, sponsor, callouts, moments, logos. Logos are already empty then. */
   program: { title: string; player: string; takenAt: number; seconds: number; cameras: boolean; hidden: string[] };
   /** Values from panel.json as config.<group>.<input>. Images are full addresses. */
   config: Record<string, Record<string, any>>;
