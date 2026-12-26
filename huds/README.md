@@ -39,7 +39,7 @@ Everything else is up to you. Use relative paths such as `hud.css`, not `/hud.cs
 ```
 
 - **scenes**: the scenes your HUD draws itself. All others get the plain PivotalOverlay layout, so nothing is missing.
-- **radar** and **killfeed**: PivotalOverlay draws its own there. Use `true` for the default place, or leave them out and build your own.
+- **radar** and **killfeed**: PivotalOverlay draws its own there. Use `true` for the default place, or leave them out and build your own. The radar goes closer while the bomb is planted, unless `zoom` is hidden.
 - **settings**: default side colors, and the font of the plain scenes. The operator can change the colors on the HUD page. `teams[].color` holds the current color of the side, so use it instead of fixed colors for CT and T.
 
 Scene names: `game`, `starting`, `teams`, `veto`, `loading`, `economy`, `round`, `clutchWin`, `ace`, `roundMvp`, `history`, `killMap`, `replay`, `mvp`, `break`, `issues`, `champion`, `results`, `sponsor`, `scoreboard`, `playerCard`, `end`.

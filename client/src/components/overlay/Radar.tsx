@@ -5,15 +5,15 @@ import { radarFit, radarKey, radarUrl, readPalette } from "./radarTheme";
 
 type RadarProps = RadarState & { mapData: RadarMap };
 
-export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, settings, spectatingId, blast = false }: RadarProps) {
+export default memo(function RadarCanvas({ allPlayers, grenades, mapData, bomb, settings, spectatingId, blast = false, zoom = false }: RadarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   // It draws on its own, so new game data does not render this component more than needed.
-  const [renderer] = useState(() => new RadarRenderer({ allPlayers, bomb, grenades, settings, spectatingId, blast }));
+  const [renderer] = useState(() => new RadarRenderer({ allPlayers, bomb, grenades, settings, spectatingId, blast, zoom }));
 
   useEffect(() => {
-    renderer.update({ allPlayers, bomb, grenades, settings, spectatingId, blast });
-  }, [renderer, allPlayers, bomb, grenades, settings, spectatingId, blast]);
+    renderer.update({ allPlayers, bomb, grenades, settings, spectatingId, blast, zoom });
+  }, [renderer, allPlayers, bomb, grenades, settings, spectatingId, blast, zoom]);
   useEffect(() => renderer.loadIcons(), [renderer]);
 
   // Load radar background images

@@ -10,7 +10,7 @@ const replaced:Partial<Record<Scene,Scene>>={match:'teams',lineups:'teams',playe
   half:'scoreboard',series:'break',round:'game',clutchWin:'game',ace:'game',roundMvp:'game'};
 const currentScene=(scene:Scene|null)=>scene&&(replaced[scene]??scene);
 /** `adr` is no longer drawn. Saved programs may still hide it. */
-export const layers=['score','radar','feed','teams','stats','economy','series','sponsor','callouts','moments',
+export const layers=['score','radar','zoom','feed','teams','stats','economy','series','sponsor','callouts','moments',
   'logos','money','record','adr','utility','bomb','damage','habits'];
 /** Names of layers to hide, or null when the list is not valid. */
 export const readHidden=(v:unknown):string[]|null=>Array.isArray(v)&&v.every(l=>layers.includes(l))?[...new Set<string>(v)]:null;

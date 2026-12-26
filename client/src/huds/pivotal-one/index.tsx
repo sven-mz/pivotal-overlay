@@ -369,7 +369,7 @@ export default function PivotalOne({game,match,maps,players,program,scene,focus,
         return <span key={n} className={now?'now':undefined} aria-label={name}>{logo&&<LogoImage url={logo}/>}{now||order.length<4?<b>{name}</b>:!logo&&<b>{n+1}</b>}</span>;
       }):<span className="now"><b>{current?.map_display_name||map.name.replace(/^de_/,'')}</b></span>}</div>}
       {show('radar')&&allplayers&&current?.map_radar_url&&current.map_pos_x!=null&&<div className="po-radar">
-        <Radar allPlayers={allplayers} grenades={game.grenades} mapData={{radar_url:current.map_radar_url,radar_lower_url:current.map_radar_lower_url||null,pos_x:current.map_pos_x,pos_y:current.map_pos_y,scale:current.map_scale,threshold:current.map_threshold??null}} bomb={game.bomb} spectatingId={observed?.steamid} blast={run} settings={settings}/>
+        <Radar allPlayers={allplayers} grenades={game.grenades} mapData={{radar_url:current.map_radar_url,radar_lower_url:current.map_radar_lower_url||null,pos_x:current.map_pos_x,pos_y:current.map_pos_y,scale:current.map_scale,threshold:current.map_threshold??null}} bomb={game.bomb} spectatingId={observed?.steamid} blast={run} zoom={tracked.planted&&show('zoom')} settings={settings}/>
       </div>}
     </div>
     {show('feed')&&settings.show_kill_feed!=='false'&&<Feed kills={kills} settings={settings} spectating={spectator?.name}/>}

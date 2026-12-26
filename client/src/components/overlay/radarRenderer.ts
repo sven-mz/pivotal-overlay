@@ -2,6 +2,7 @@ import type { CS2GameState } from "../../types/gamestate";
 import { SERVER_URL } from "../../config";
 import { GRENADE_ICONS, EQUIPMENT_ICONS } from "../../utils/overlay";
 import { radarKey, type radarFit } from "./radarTheme";
+import { bombView, easeView, wholeRadar } from "./radarZoom";
 
 /** What the radar shows. */
 export interface RadarState {
@@ -11,6 +12,8 @@ export interface RadarState {
   spectatingId?: string;
   /** Rings the players whom the planted bomb would kill where they stand. */
   blast?: boolean;
+  /** Goes closer to the planted bomb, as far as everyone alive stays in the picture. */
+  zoom?: boolean;
   settings: { radar_theme?: string; ct_color?: string; t_color?: string };
 }
 export interface RadarMap {
@@ -46,6 +49,10 @@ const EXPLOSION_START_RADIUS = 10;
 const EXPLOSION_GROWTH_FACTOR = 30;
 const EXPLOSION_DURATION = 800; // ms
 const LERP_SPEED = 8;
+/** Most of a zoom takes about 0.6 seconds at this speed. */
+const ZOOM_SPEED = 5;
+/** Room for a dot with its rings and pip at the edge of a zoomed radar. */
+const ZOOM_MARGIN = 26;
 const DEATH_FADE_DURATION = 2500;
 
 type Point = { x: number; y: number };
@@ -94,6 +101,8 @@ export class RadarRenderer {
   private state: RadarState;
   private view!: View;
   private ctx!: CanvasRenderingContext2D;
+  /** The part of the picture that shows. */
+  private part = wholeRadar(RADAR_SIZE);
   /** Whether the lower level of the map is on. */
   private lower = false;
   private lastFrame = performance.now();
@@ -158,10 +167,13 @@ export class RadarRenderer {
     this.noticeExplosions(timestamp);
     this.movePlayers(seconds, timestamp);
     const activeRadar = this.chooseLayer();
+    this.moveZoom(seconds);
 
-    const { ctx } = this, { fit } = this.view;
+    const { ctx } = this, { fit } = this.view, { x, y, span } = this.part;
     ctx.clearRect(0, 0, RADAR_SIZE, RADAR_SIZE);
     ctx.save();
+    ctx.scale(RADAR_SIZE / span, RADAR_SIZE / span);
+    ctx.translate(span / 2 - x, span / 2 - y);
     ctx.translate(fit.x * RADAR_SIZE, fit.y * RADAR_SIZE);
     ctx.scale(fit.scale, fit.scale);
     this.drawBackground(activeRadar);
@@ -174,6 +186,27 @@ export class RadarRenderer {
     ctx.restore();
 
     this.before = this.state.grenades || {};
+  }
+
+  /** Goes closer while the bomb is planted, and back afterwards. */
+  private moveZoom(seconds: number) {
+    const { fit } = this.view, { zoom, bomb } = this.state;
+    const onPicture = (p: Point) => ({ x: fit.x * RADAR_SIZE + p.x * fit.scale, y: fit.y * RADAR_SIZE + p.y * fit.scale });
+    const bombVec = zoom ? parseVector(bomb?.position) : null;
+    const target = bombVec
+      ? bombView(onPicture(this.toCanvas(bombVec.x, bombVec.y)), Object.values(this.players).map(onPicture), RADAR_SIZE, ZOOM_MARGIN * fit.scale)
+      : wholeRadar(RADAR_SIZE);
+    this.part = easeView(this.part, target, 1 - Math.exp(-ZOOM_SPEED * seconds));
+  }
+
+  /** Draws around a point of the map. What is drawn keeps its size when the radar zooms. */
+  private drawAt({ x, y }: Point, paint: () => void) {
+    const { ctx } = this, size = this.part.span / RADAR_SIZE;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    paint();
+    ctx.restore();
   }
 
   /** World-to-canvas coordinate conversion */
@@ -372,13 +405,13 @@ export class RadarRenderer {
       ctx.stroke();
     }
   }
-  private drawIcon(key: string, { x, y }: Point) {
+  private drawIcon(key: string, p: Point) {
     const { ctx } = this, icon = this.icons[key];
     if (!icon) return;
-    ctx.save();
-    ctx.globalAlpha = 0.85;
-    ctx.drawImage(icon, x - GRENADE_ICON_SIZE / 2, y - GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
-    ctx.restore();
+    this.drawAt(p, () => {
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(icon, -GRENADE_ICON_SIZE / 2, -GRENADE_ICON_SIZE / 2, GRENADE_ICON_SIZE, GRENADE_ICON_SIZE);
+    });
   }
 
   private drawExplosions(timestamp: number) {
@@ -421,17 +454,17 @@ export class RadarRenderer {
       }
       if (!this.visible(m.z)) return;
 
-      ctx.save();
-      ctx.globalAlpha = 1 - age / DEATH_FADE_DURATION;
-      ctx.strokeStyle = this.color(m.team);
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(m.x - DEATH_MARKER_SIZE, m.y - DEATH_MARKER_SIZE);
-      ctx.lineTo(m.x + DEATH_MARKER_SIZE, m.y + DEATH_MARKER_SIZE);
-      ctx.moveTo(m.x + DEATH_MARKER_SIZE, m.y - DEATH_MARKER_SIZE);
-      ctx.lineTo(m.x - DEATH_MARKER_SIZE, m.y + DEATH_MARKER_SIZE);
-      ctx.stroke();
-      ctx.restore();
+      this.drawAt(m, () => {
+        ctx.globalAlpha = 1 - age / DEATH_FADE_DURATION;
+        ctx.strokeStyle = this.color(m.team);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-DEATH_MARKER_SIZE, -DEATH_MARKER_SIZE);
+        ctx.lineTo(DEATH_MARKER_SIZE, DEATH_MARKER_SIZE);
+        ctx.moveTo(DEATH_MARKER_SIZE, -DEATH_MARKER_SIZE);
+        ctx.lineTo(-DEATH_MARKER_SIZE, DEATH_MARKER_SIZE);
+        ctx.stroke();
+      });
     });
   }
 
@@ -449,24 +482,20 @@ export class RadarRenderer {
     const icon = this.icons[iconKey];
     const bombSize = isPlanted ? BOMB_PLANTED_ICON_SIZE : BOMB_ICON_SIZE;
 
-    if (icon) {
-      ctx.save();
+    this.drawAt(bPos, () => {
       ctx.shadowBlur = 4;
       ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.drawImage(icon, bPos.x - bombSize / 2, bPos.y - bombSize / 2, bombSize, bombSize);
-      ctx.restore();
-    } else {
-      // Fallback: red square
-      ctx.save();
-      ctx.shadowBlur = 4;
-      ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.fillStyle = "#ff0000";
-      ctx.fillRect(bPos.x - 5, bPos.y - 5, 10, 10);
-      ctx.strokeStyle = "white";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bPos.x - 5, bPos.y - 5, 10, 10);
-      ctx.restore();
-    }
+      if (icon) {
+        ctx.drawImage(icon, -bombSize / 2, -bombSize / 2, bombSize, bombSize);
+      } else {
+        // Fallback: red square
+        ctx.fillStyle = "#ff0000";
+        ctx.fillRect(-5, -5, 10, 10);
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-5, -5, 10, 10);
+      }
+    });
   }
 
   private drawPlayers() {
@@ -482,65 +511,66 @@ export class RadarRenderer {
       const doomed = blast && player?.state?.health_c4_preview === 0;
       const edge = rim + (doomed ? BLAST_RING : 0);
 
-      if (doomed) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, edge, 0, Math.PI * 2);
-        ctx.fillStyle = BLAST_COLOR;
-        ctx.fill();
-      }
+      this.drawAt(p, () => {
+        if (doomed) {
+          ctx.beginPath();
+          ctx.arc(0, 0, edge, 0, Math.PI * 2);
+          ctx.fillStyle = BLAST_COLOR;
+          ctx.fill();
+        }
 
-      if (watched) {
+        if (watched) {
+          ctx.beginPath();
+          ctx.arc(0, 0, rim, 0, Math.PI * 2);
+          ctx.fillStyle = "white";
+          ctx.fill();
+        }
+
+        // Direction pip
+        ctx.save();
+        ctx.rotate(p.yaw);
+        ctx.shadowBlur = 3;
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.beginPath();
-        ctx.arc(p.x, p.y, rim, 0, Math.PI * 2);
+        ctx.moveTo(edge - 2, -5);
+        ctx.lineTo(edge + 7, 0);
+        ctx.lineTo(edge - 2, 5);
+        ctx.closePath();
         ctx.fillStyle = "white";
         ctx.fill();
-      }
+        ctx.restore();
 
-      // Direction pip
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.yaw);
-      ctx.shadowBlur = 3;
-      ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.beginPath();
-      ctx.moveTo(edge - 2, -5);
-      ctx.lineTo(edge + 7, 0);
-      ctx.lineTo(edge - 2, 5);
-      ctx.closePath();
-      ctx.fillStyle = "white";
-      ctx.fill();
-      ctx.restore();
-
-      // Player circle
-      ctx.save();
-      ctx.shadowBlur = 5;
-      ctx.shadowColor = "rgba(0,0,0,0.6)";
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, DOT_RADIUS, 0, Math.PI * 2);
-      const carrier = Object.values(player?.weapons || {}).some((w) => w.type === "C4");
-      ctx.fillStyle = carrier ? BOMB_CARRIER_COLOR : p.color;
-      ctx.fill();
-      // A flashed player turns white, as strongly as the flash hit.
-      const flashed = Math.min(1, (player?.state?.flashed || 0) / 255);
-      if (flashed > 0) {
-        ctx.shadowColor = "transparent";
-        ctx.fillStyle = `rgba(255, 255, 255, ${flashed})`;
+        // Player circle
+        ctx.save();
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = "rgba(0,0,0,0.6)";
+        ctx.beginPath();
+        ctx.arc(0, 0, DOT_RADIUS, 0, Math.PI * 2);
+        const carrier = Object.values(player?.weapons || {}).some((w) => w.type === "C4");
+        ctx.fillStyle = carrier ? BOMB_CARRIER_COLOR : p.color;
         ctx.fill();
-      }
-      ctx.strokeStyle = "#101114";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.restore();
+        // A flashed player turns white, as strongly as the flash hit.
+        const flashed = Math.min(1, (player?.state?.flashed || 0) / 255);
+        if (flashed > 0) {
+          ctx.shadowColor = "transparent";
+          ctx.fillStyle = `rgba(255, 255, 255, ${flashed})`;
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#101114";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
 
-      // Player number (observer_slot)
-      const slot = player?.observer_slot;
-      if (slot !== undefined) {
-        ctx.fillStyle = "#101114";
-        ctx.font = "bold 15px Arial, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(slot.toString(), p.x, p.y + 1);
-      }
+        // Player number (observer_slot)
+        const slot = player?.observer_slot;
+        if (slot !== undefined) {
+          ctx.fillStyle = "#101114";
+          ctx.font = "bold 15px Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(slot.toString(), 0, 1);
+        }
+      });
     });
   }
 }

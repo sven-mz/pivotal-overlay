@@ -15,6 +15,10 @@ export function bombTimes(defusing:boolean,countdown?:string,phaseEnds?:string,k
   return times.length===2&&Math.abs(times[0]-times[1])>.5?{left:Math.max(...times),defuse:Math.min(...times)}:{left:undefined,defuse:times[0]};
 }
 
+/** Whether a planted bomb decides the round. It still lies there when the round is over. */
+export const bombDown=({round,bomb}:Pick<CS2GameState,'round'|'bomb'>)=>
+  round?.phase==='live'&&(round.bomb==='planted'||bomb?.state==='planted'||bomb?.state==='defusing');
+
 /** How often the teams have changed sides before the round with this zero-based index. */
 export const swaps=(round:number,reg:number,half:number)=>
   round<reg?Math.floor(round/(reg/2)):1+Math.floor((round-reg+half)/(half*2));
