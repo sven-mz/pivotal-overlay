@@ -5,8 +5,8 @@ import {NativeSelect} from '@/components/ui/native-select';
 import {shortcutOf} from './keys';
 import {offered,scenes,type Scene} from './program';
 import type {useGlobalKeys} from './useGlobalKeys';
+import {help} from './text';
 
-const help='text-[13px] leading-[17px] text-muted-foreground';
 const sceneOf=(action:string)=>action.startsWith('scene:')?action.slice(6) as Scene:undefined;
 
 export default function GlobalKeys({keys:{table,bind,recording,record,taken},actions}:{keys:ReturnType<typeof useGlobalKeys>;actions:Record<string,string>}){

@@ -2,8 +2,8 @@ import {dataPath} from '@/config';
 import {useEffect,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import api,{apiError} from '@/services/api';
+import {help} from './text';
 
-const help='text-[13px] leading-[17px] text-muted-foreground';
 type Status={recording:boolean;file?:string;started?:number;packets?:number;last?:string;error?:string};
 
 /** Records the raw game data of this match into server/data/recordings, to test with real data or play the match again. */

@@ -47,3 +47,6 @@ export function shortcutOf(e:Press):string|undefined{
     :strong&&e.shiftKey?/^[a-z]$/i.test(e.key)?e.key.toUpperCase():/^Digit(\d)$/.exec(e.code)?.[1]:undefined;
   return key&&[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',key].filter(Boolean).join('+');
 }
+
+/** What a shortcut can do, apart from the scenes. */
+export const actions:Record<string,string>={cut:'Cut',fade:'Fade',clear:'Clear graphics',return:'Release',next:'Next in Manual'};

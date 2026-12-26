@@ -10,8 +10,8 @@ import api,{apiError} from '@/services/api';
 import type {Match} from '@/types/catalog';
 import type {CS2GameState} from '@/types/gamestate';
 import {fillKeys,placeKey} from './keys';
+import {help} from './text';
 
-const help='text-[13px] leading-[17px] text-muted-foreground';
 const empty=():string[]=>Array(10).fill('');
 type Keys=Record<string,number>;
 const seatsOf=(keys:Keys)=>{
