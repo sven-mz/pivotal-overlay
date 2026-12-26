@@ -57,7 +57,7 @@ Good to know:
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
 - Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **Settings > Open data folder** opens. Updates and uninstalling leave it alone.
-- To take over the data of a project folder, quit the app, then copy the content of `server/data`, which includes the recordings, and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
+- To take over the data of a project folder or of another PC, use **Export data** there and **Import data** here, under **Broadcast > Backups**.
 - Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
 
 ## Run from the source
@@ -185,7 +185,9 @@ GitHub Actions builds the installer after every change to the code. It also upda
 
 ## Backups
 
-The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. Uploaded images in `server/images/uploads` and recordings in `server/data/recordings` are not part of it. In the Windows app, all of this is in the data folder. **Help** in the app explains how to go back to a copy.
+The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. In the Windows app they are in the data folder. **Broadcast > Backups** in the admin lists them and goes back to one with **Restore**. It saves the current state first, restarts the server, and goes back on its own if the server cannot start with the backup.
+
+Uploaded images, HUD templates and recordings are not part of it. **Export data** on the same page saves everything as one `.tar.gz` file, and **Import data** takes it over on this or another PC. Import replaces the database and HUD templates with the same name, whose old version moves to `backups`. It never deletes images, recordings or other HUDs. The file holds the tokens of the CS2 configs, so keep it private. A server that was started without `npm start` or the app stops after a restore, so start it again by hand.
 
 ## Troubleshooting
 

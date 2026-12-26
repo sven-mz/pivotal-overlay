@@ -40,6 +40,16 @@ test('a process that got the ID of a server that is gone holds nothing up', asyn
   assert.notEqual(server.pid, other.pid)
   assert.equal(other.exitCode ?? other.signalCode, null)
 })
+test('a server that asks for another start gets it', async () => {
+  const script = path.join(folder, 'server/dist/index.js'), once = path.join(folder, 'once')
+  // As after restored data that did not work.
+  writeFileSync(script, `const fs = require('node:fs'); if (!fs.existsSync(${JSON.stringify(once)})) { fs.writeFileSync(${JSON.stringify(once)}, ''); process.exit(75) }\n` + readFileSync(script, 'utf8'))
+  await server.start(settings)
+  assert.equal((await server.health(settings.port)).instance, server.saved().instance)
+  writeFileSync(script, 'process.exit(1)')
+  await server.stop()
+  await assert.rejects(server.start(settings), /stopped at the start/)
+})
 test('a server that is still starting is taken over', async () => {
   const left = make(), launch = left.launch(settings)
   const { pid } = JSON.parse(readFileSync(state(), 'utf8'))

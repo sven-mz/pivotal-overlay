@@ -7,6 +7,9 @@ import { startOf } from './station.js'
 const wait = ms => new Promise(done => setTimeout(done, ms))
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
 
+/** With this exit code the server asks to be started again (server/src/swap.ts). */
+const RESTART = 75
+
 /** The overlay server as a process of its own. It outlives a crash of the app, and the next start takes it over. */
 export class Server {
   /** @param {{runtime:string, folder:string, version:string, onDown:(error:Error)=>void}} options */
@@ -74,8 +77,8 @@ export class Server {
     const child = spawn(process.execPath, [path.join(this.runtime, 'server/dist/index.js')],
       { cwd: this.data, env, detached: true, windowsHide: true, stdio: ['ignore', out, out] })
     closeSync(out)
-    let ended = false
-    child.on('exit', () => { ended = true })
+    let ended = false, again = false
+    child.on('exit', code => { ended = true; again = code === RESTART })
     child.on('error', () => { ended = true })
     child.unref()
     // Known from the first moment, so that Quit and the next start of the app find it.
@@ -92,6 +95,8 @@ export class Server {
     if (!ended) child.kill()
     this.pid = undefined
     rmSync(this.state, { force: true })
+    // Restored data did not work, so the next start goes back to the old one.
+    if (again) return this.spawn(settings)
     throw Error(ended ? `The server stopped at the start. Another program may already use port ${port}.` : 'The server does not answer.')
   }
 

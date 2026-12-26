@@ -53,6 +53,9 @@ export async function stopRecording(id:string) {
   return {recording:false,last:r.file,packets:r.packets};
 }
 
+/** Before the server ends on purpose, so every file is whole. */
+export const stopRecordings = () => Promise.allSettled([...running.keys()].map(stopRecording));
+
 /** Keeps a packet of a running recording. CS2 repeats an unchanged state as a heartbeat, that is kept only as time passing. */
 export function recordPacket(id:string,body:Record<string,unknown>,now=Date.now()) {
   const r = running.get(id);

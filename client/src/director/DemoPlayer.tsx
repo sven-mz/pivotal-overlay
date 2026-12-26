@@ -3,6 +3,7 @@ import axios from 'axios';
 import {useNavigate} from 'react-router-dom';
 import {Pause,Play,Plus,Square} from 'lucide-react';
 import {ConfirmDialog,Segmented} from '@/components/admin/page';
+import {FileButton} from '@/components/admin/file-button';
 import {Button} from '@/components/ui/button';
 import {NativeSelect} from '@/components/ui/native-select';
 import {useLive} from '@/contexts/LiveContext';
@@ -104,8 +105,7 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
       {recording==='ready'&&!started&&<Button variant="outline" onClick={()=>navigate('/director/console/'+demoMatch)}>Open running rehearsal</Button>}
     </div>
     <div className={cn('flex flex-wrap items-center gap-2',sample&&'justify-center')}>
-      <Button asChild variant="outline" size="sm" className={cn((disabled||adding)&&'pointer-events-none opacity-50')}><label><Plus aria-hidden/>{adding?'Adding':'Add recordings'}
-        <input type="file" className="sr-only" multiple accept=".gz" disabled={disabled||adding} onChange={e=>{const files=[...e.target.files??[]];e.target.value='';if(files.length)upload(files);}}/></label></Button>
+      <FileButton size="sm" multiple accept=".gz" disabled={disabled||adding} onFiles={upload}><Plus aria-hidden/>{adding?'Adding':'Add recordings'}</FileButton>
       {chosen&&<Button variant="outline" size="sm" disabled={disabled} onClick={()=>fetchFile(chosen)}>Download recording</Button>}
       {chosen&&<Button variant="destructive" size="sm" disabled={disabled||loading||adding} onClick={()=>remove(chosen)}>Delete recording</Button>}
     </div>

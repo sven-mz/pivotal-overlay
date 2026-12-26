@@ -37,6 +37,7 @@ export const navigation: NavSection[] = [
     { name: 'Sponsors', path: 'sponsors' },
     { name: 'Cameras', path: 'cameras' },
     { name: 'HUD', path: 'huds' },
+    { name: 'Backups', path: 'backups' },
   ] },
 ]
 

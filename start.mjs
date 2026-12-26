@@ -9,6 +9,8 @@ import { parseEnv } from 'node:util'
 const root = import.meta.dirname
 const [mode, ...viteArgs] = process.argv.slice(2)
 const windows = process.platform === 'win32'
+/** With this exit code the server asks to be started again (server/src/swap.ts). */
+const RESTART = 75
 
 function install(name) {
   const cwd = path.join(root, name)
@@ -56,6 +58,8 @@ function run(name, args, stdin, env = {}) {
   const child = spawn(process.execPath, args, { cwd: path.join(root, name), stdio: [stdin, 'inherit', 'inherit'], env: { ...process.env, ...env } })
   children.push(child)
   child.on('exit', code => {
+    // The server takes over restored data at its start.
+    if (code === RESTART && !stopping) return run(name, args, stdin, env)
     if (!stopping) console.error(`The ${name} stopped.`)
     stop(code ?? 1)
   })
@@ -74,5 +78,5 @@ if (mode === '--dev') {
   // Links in OBS from before the server had the client built in use this port.
   const { CLIENT_PORT = '5176' } = { ...(existsSync(settings) && parseEnv(readFileSync(settings, 'utf8'))), ...process.env }
   console.log(`Open http://localhost:${CLIENT_PORT}/admin/matches. Stop with Ctrl+C.`)
-  run('server', ['dist/index.js'], 'ignore', { CLIENT_PORT })
+  run('server', ['dist/index.js'], 'ignore', { CLIENT_PORT, RESTARTS: '1' })
 }

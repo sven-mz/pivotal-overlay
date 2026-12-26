@@ -2,6 +2,7 @@ import { cloneElement, useContext, useEffect, useId, useRef, useState, type Form
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { imageUrl } from '@/config'
+import { FileButton } from './file-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/contexts/ToastContext'
@@ -114,13 +115,7 @@ export function ImageField({ label, url, contain, wide, dark, onChange }: { labe
   return (
     <div className="flex w-full flex-wrap items-center gap-3">
       {url && <img src={imageUrl(url)} alt={label} className={cn('size-16 rounded-md', contain ? 'bg-[#e9ebef] object-contain p-1.5' : 'bg-muted object-cover', wide && 'w-40', dark && 'bg-[#101114]')} />}
-      <Button asChild variant="outline">
-        <label className={cn('focus-within:outline-2 focus-within:outline-ring', busy && 'pointer-events-none opacity-50')}>
-          {busy ? 'Uploading' : (url ? 'Replace ' : 'Upload ') + label.toLowerCase()}
-          <input type="file" className="sr-only" disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
-            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
-        </label>
-      </Button>
+      <FileButton accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onFiles={([f]) => upload(f)}>{busy ? 'Uploading' : (url ? 'Replace ' : 'Upload ') + label.toLowerCase()}</FileButton>
       {url && <Button type="button" variant="ghost" onClick={() => set('')}><X /> Remove</Button>}
       <span className="text-[13px] text-muted-foreground">PNG, JPG, WebP or SVG, up to 5 MB</span>
       <Field id={id} label={label + ' link'} hint="Optional, instead of an upload. A full https link, for example to a CDN." className="flex-[1_1_100%]">

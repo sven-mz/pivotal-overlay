@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import './atStart';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
 import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2,cs2Folder} from './cs2';
 import {onAir,pickCurrent} from './current';
@@ -31,7 +32,9 @@ import hudsRouter from './routes/huds';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
 import { dataDir, desktop, seedHuds } from './paths';
-import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,addRecording,recordingName,recordingsDir,playback,sourceOf} from './recorder';
+import {startRecording,stopRecording,stopRecordings,recordPacket,status as recordingStatus,listRecordings,addRecording,recordingName,recordingsDir,playback,sourceOf} from './recorder';
+import {backupsRouter} from './routes/backups';
+import {keepTaken,RESTART} from './swap';
 import {downloadsRouter,offerDownload} from './downloads';
 import {playbackRouter} from './playback';
 
@@ -245,6 +248,7 @@ app.post('/api/recordings/:file/download',(req,res)=>{
   return res.json(offerDownload(out=>out.download(path.join(recordingsDir,found.file),found.file,error=>{if(error&&!out.headersSent)out.sendStatus(404);})));
 });
 app.use('/api/downloads',downloadsRouter);
+app.use('/api/backups',backupsRouter({live:()=>onAir({seen,held}),restart:()=>{stopRecordings().then(()=>process.exit(RESTART));}}));
 app.delete('/api/recordings/:file',(req,res)=>{
   const found=listRecordings().find(r=>r.file===req.params.file);
   if(!found) return res.sendStatus(204);
@@ -622,6 +626,8 @@ if (__filename.endsWith('.js') && fs.existsSync(page)) {
 
 function listen(port: number, failed: (error: Error) => void) {
   const http = app.listen(port, host, (error?: Error) => error ? failed(error) : console.log('Listening on', host, port));
+  // An import can be many gigabytes from a slow PC. Node cuts every request off after five minutes.
+  http.requestTimeout = 3600000;
   http.on('upgrade', (request, socket, head) => {
     if (request.url?.split('?')[0] !== '/feed') { socket.destroy(); return; }
     wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
@@ -629,6 +635,7 @@ function listen(port: number, failed: (error: Error) => void) {
   return http;
 }
 export const server = listen(PORT, error => { console.error('The server could not start:', error.message); process.exit(1); });
+server.once('listening', keepTaken);
 // Stations look for this server, but only one that lets other PCs in can be used by them.
 if (open) answerSearches(PORT);
 if (CLIENT_PORT && CLIENT_PORT !== PORT) listen(CLIENT_PORT, error => console.warn('Old links on port', CLIENT_PORT, 'do not work:', error.message));
