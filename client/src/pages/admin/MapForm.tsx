@@ -1,12 +1,11 @@
 import { useParams } from 'react-router-dom';
 import { imageUrl } from '@/config';
-import { Field, FormPage, FormSection } from '@/components/admin/form';
+import { Field, FormPage, FormSection, SwitchField } from '@/components/admin/form';
 import { MapShot, RadarPreview } from '@/components/admin/MapPreview';
 import { ZoneEditor } from '@/components/admin/ZoneEditor';
 import { readZones, standardZones, type Zone } from '@/lib/zones';
 import { useRadarPalette } from '@/hooks/useRadarPalette';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { useRecord } from '@/hooks/useEntity';
 import { mapsApi } from '@/services/api';
 
@@ -29,8 +28,7 @@ export default function MapForm() {
       <FormSection title="Map" hint="The code must match the name CS2 uses.">
         <Field id="display_name" label="Name"><Input required {...bind('display_name')} placeholder="Mirage" /></Field>
         <Field id="name" label="Code"><Input required pattern="\s*\S+\s*" data-error="Use the code without spaces." {...bind('name')} placeholder="de_mirage" /></Field>
-        <label className="flex w-full items-center justify-between gap-3 pt-1 font-semibold"><span>In the active pool<span className="block text-[13px] leading-[17px] font-normal text-muted-foreground">Only active maps can be chosen in a veto.</span></span>
-          <Switch checked={value.in_active_pool === 1} onCheckedChange={(on) => change({ in_active_pool: on ? 1 : 0 })} /></label>
+        <SwitchField label="In the active pool" hint="Only active maps can be chosen in a veto." checked={value.in_active_pool === 1} onChange={(on) => change({ in_active_pool: on ? 1 : 0 })} />
       </FormSection>
       <FormSection title="Pictures" hint={<>The screenshot is found by the map code: <span className="break-all">/images/map_screenshots/{value.name || 'de_mirage'}.jpg</span></>}>
         <Field id="icon_url" label="Icon address" hint="A path on this server or a full https link." className="basis-full"><Input {...bind('icon_url')} placeholder="/images/map_icons/map_icon_de_mirage.svg" /></Field>

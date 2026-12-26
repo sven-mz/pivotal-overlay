@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { imageUrl } from '@/config'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/contexts/ToastContext'
 import { apiError, uploadApi } from '@/services/api'
 import { cn } from '@/lib/utils'
@@ -81,6 +82,16 @@ export function Field({ id, label, hint, className, children }: { id: string; la
       {cloneElement(children, { id, 'aria-invalid': !!error, 'aria-describedby': note ? id + '-note' : undefined })}
       {note && <p id={id + '-note'} role={error ? 'alert' : undefined} className={cn('text-[13px] leading-[17px]', error ? 'text-destructive' : 'text-muted-foreground')}>{note}</p>}
     </div>
+  )
+}
+
+/** Something that is on or off, over the whole width of a section. */
+export function SwitchField({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex w-full items-center justify-between gap-3 pt-1 font-semibold">
+      <span>{label}{hint && <span className="block text-[13px] leading-[17px] font-normal text-muted-foreground">{hint}</span>}</span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
   )
 }
 

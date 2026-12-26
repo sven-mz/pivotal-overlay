@@ -1,9 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, shell, Tray } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { isPort, startCs2 } from './cs2.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Server } from './server.js'
@@ -141,12 +142,31 @@ function choose(mode) {
   return begin()
 }
 
-function openSettings() {
+/** The settings are a page of the client, but the server may not run when they are needed. So the app hands out the built files itself. */
+const SETTINGS = 'pivotal://settings'
+protocol.registerSchemesAsPrivileged([{ scheme: 'pivotal', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+async function clientFile(request) {
+  const client = path.join(runtime, 'client/dist'), file = path.join(client, decodeURIComponent(new URL(request.url).pathname))
+  if (!file.startsWith(client + path.sep)) return new Response(null, { status: 404 })
+  try {
+    const { body, headers } = await net.fetch(pathToFileURL(file).href)
+    return new Response(body, { headers: { 'Content-Type': headers.get('Content-Type') ?? '',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self'" } })
+  } catch { return new Response(null, { status: 404 }) }
+}
+/** Light or dark, as chosen in the menu of the admin. */
+async function theme() {
+  const win = Object.values(windows).find(w => w && pathOf(w))
+  try { return await win?.webContents.executeJavaScript("localStorage.getItem('pivotal-theme')") } catch { /* The page is just loading. */ }
+}
+
+async function openSettings() {
   if (settingsWin) return settingsWin.focus()
-  settingsWin = new BrowserWindow({ width: 560, height: 740, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
+  settingsWin = new BrowserWindow({ width: 900, height: 780, minWidth: 420, minHeight: 400, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
     webPreferences: { preload: path.join(here, 'settings-preload.cjs'), sandbox: true } })
   settingsWin.on('closed', () => { settingsWin = undefined })
-  settingsWin.loadFile(path.join(here, 'settings.html'))
+  const light = await theme() === 'light'
+  settingsWin?.loadURL(SETTINGS + '/settings.html' + (light ? '?theme=light' : ''))
 }
 
 /** The match that is on air, `unknown` if that cannot be told, or undefined. */
@@ -357,6 +377,7 @@ else {
   // Windows shows notifications only for a known app.
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {
+    protocol.handle('pivotal', clientFile)
     // Before there were stations, every app was the main one.
     try { settings = { ...settings, mode: 'main', ...JSON.parse(readFileSync(file, 'utf8')) } } catch { /* The first start asks what this PC is for. */ }
     tray = new Tray(icon.resize({ width: 32, height: 32 }))
