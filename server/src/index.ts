@@ -28,7 +28,7 @@ import matchMapsRouter from './routes/matchMaps';
 import hudsRouter from './routes/huds';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
-import { dataDir, seedHuds } from './paths';
+import { dataDir, desktop, seedHuds } from './paths';
 import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,playback,sourceOf} from './recorder';
 import {playbackRouter} from './playback';
 
@@ -421,7 +421,7 @@ function losesData(file:string, token:string) {
 /** Writes a config into CS2 on the PC that runs this server. */
 function installConfig(req:Request, res:Response, token:string) {
   const folder = findCs2();
-  if (!folder) return res.status(404).json({error:'CS2 was not found on the server PC. Download the config, or set STEAM_PATH in server/.env.'});
+  if (!folder) return res.status(404).json({error:'CS2 was not found on the server PC. Download the config, or set STEAM_PATH in ' + (desktop ? 'a file .env in the data folder, then quit and open the app.' : 'server/.env.')});
   const address = ['0.0.0.0','::','localhost','::1'].includes(host) ? (host === '::1' ? '[::1]' : '127.0.0.1') : host;
   const file = path.join(folder, configName);
   // Scripts send no `live` and are not asked.
@@ -553,7 +553,7 @@ if (__filename.endsWith('.js') && fs.existsSync(page)) {
   app.use((req, res, next) => {
     if (!['GET','HEAD'].includes(req.method) || /^\/(api|images|huds|health|feed)(\/|$)/.test(req.path) || !req.accepts('html')) return next();
     // Configs for CS2 need this port, also when the page came through another one.
-    const html = fs.readFileSync(page, 'utf8').replace('<head>', `<head><meta name="server-port" content="${PORT}">`);
+    const html = fs.readFileSync(page, 'utf8').replace('<head>', `<head><meta name="server-port" content="${PORT}">${desktop ? '<meta name="desktop-app">' : ''}`);
     res.set('Cache-Control', 'no-cache').type('html').send(html);
   });
 }

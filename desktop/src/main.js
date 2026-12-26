@@ -157,7 +157,9 @@ const addresses = () => Object.values(networkInterfaces()).flat().filter(a => a.
 
 ipcMain.on('key', event => {
   // Only pages of this server get the key, and only while it asks for one.
-  event.returnValue = settings.network && event.senderFrame && isOwn(event.senderFrame.url) ? settings.key : null
+  const allowed = settings.network && event.senderFrame && isOwn(event.senderFrame.url), found = addresses()
+  // With several networks, only the user knows which one the other PCs are in.
+  event.returnValue = allowed ? { key: settings.key, address: found.length === 1 ? found[0] : undefined } : {}
 })
 ipcMain.on('go', (event, page) => {
   if (!event.senderFrame || !isOwn(event.senderFrame.url) || typeof page !== 'string') return

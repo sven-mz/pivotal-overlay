@@ -45,7 +45,7 @@ export class Server {
     const { port, network, key } = settings
     mkdirSync(this.data, { recursive: true })
     try { if (statSync(this.log).size > 5e6) renameSync(this.log, this.log + '.old') } catch { /* There is no log yet. */ }
-    const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+    const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DESKTOP_APP: '1' }
     // Settings of a development copy on this PC must not reach the app.
     for (const name of ['OVERLAY_DB', 'HUDS_DIR', 'RECORDINGS_DIR', 'WS_PORT', 'CLIENT_PORT', 'CLIENT_ORIGINS']) delete env[name]
     const instance = randomBytes(16).toString('hex')

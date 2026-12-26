@@ -1,3 +1,4 @@
+import {dataPath} from '@/config';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Link} from 'react-router-dom';
@@ -260,7 +261,7 @@ export default function Desk({match,out,feed,disabled,secret,send,dock,tab,panel
       {match.id!==demoMatch&&<Fold title="Recording">{tab==='setup'&&<><Recording match={match.id} disabled={disabled} secret={secret}/>
         {!dock&&<RecordingPicker disabled={disabled} secret={secret}/>}</>}</Fold>}
       <Fold title="Score recovery">
-        <p className={help}>Changes pause incoming scores. Resume only after the game matches the restored score. A reset or restore cannot be undone, so the server first saves a copy in server/data/backups.</p>
+        <p className={help}>Changes pause incoming scores. Resume only after the game matches the restored score. A reset or restore cannot be undone, so the server first saves a copy in {dataPath('backups')}.</p>
         {last?.status==='completed'&&<Button variant="outline" disabled={disabled} onClick={()=>ask('reopen')}>Reopen map</Button>}
         {last&&<><strong>{last.map_display_name}</strong><div className="grid grid-cols-2 gap-2">
           <Field label={match.team1_name}><Input min="0" max="999" type="number" value={a} onChange={e=>score({...own,map:last.id,a:e.target.value})}/></Field>

@@ -1,6 +1,8 @@
 // The admin and the Director look for the key here, so nobody has to type it in the app.
 const { ipcRenderer } = require('electron')
-const key = ipcRenderer.sendSync('key')
+const { key, address } = ipcRenderer.sendSync('key')
+// The Stations page starts with the address of this PC. One that was entered there stays.
+if (address && !localStorage.getItem('stations.address')) localStorage.setItem('stations.address', address)
 if (key) sessionStorage.setItem('pivotal-admin-key', key)
 else if (location.protocol === 'http:') sessionStorage.removeItem('pivotal-admin-key')
 

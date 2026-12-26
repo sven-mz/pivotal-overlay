@@ -1,7 +1,7 @@
 import type { Card, Program } from '@/director/program';
 import type { Replay } from '@/lib/replay';
 import axios from 'axios';
-import { SERVER_URL } from '../config';
+import { desktopServer, SERVER_URL } from '../config';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
 
@@ -33,7 +33,7 @@ export async function adminKeyRequired(): Promise<boolean> {
 }
 api.interceptors.request.use(async config => {
   if (config.method !== 'get' && !config.headers.Authorization && (adminKey || await adminKeyRequired())) {
-    adminKey ||= window.prompt('Enter the admin key from the server console or ADMIN_KEY')?.trim() || '';
+    adminKey ||= window.prompt(desktopServer ? 'Enter the admin key. The app on the server PC shows it under File, Settings.' : 'Enter the admin key from the server console or ADMIN_KEY')?.trim() || '';
     if (!adminKey) throw new axios.CanceledError('Admin key required');
     rememberAdminKey(adminKey);
     config.headers.Authorization = 'Bearer ' + adminKey;

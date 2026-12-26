@@ -4,6 +4,8 @@ import path from 'node:path';
 
 /** Everything the user creates, in one folder outside the program, so an update cannot touch it. Without DATA_DIR it stays in the project. */
 export const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : undefined;
+/** Set by the desktop app. Its users have no project folder and no terminal, so the texts differ. */
+export const desktop = process.env.DESKTOP_APP === '1';
 const file = process.env.OVERLAY_DB;
 
 export const databaseFile = file || path.join(dataDir ?? path.join(__dirname,'../data'),'overlay.db');
