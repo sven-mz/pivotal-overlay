@@ -75,7 +75,7 @@ const topics: Topic[] = [
   { id: 'players', title: 'Players in the game', entries: [
     { title: 'Unknown players', text: <>Select the live match and open Players. Add a whole side to a team, or one player at a time.</> },
     { title: 'Coaches on the server', text: <>Select the live match, open Players and use Make coach. They disappear from the HUD and no longer stop clutch graphics.</> },
-    { title: 'Players change their observer key', text: <>Start CS2 with <Code>-netconport 2020</Code>, on the server PC or on a station PC that is paired with the app. Then use Fixed observer keys under Setup in the Director. Release them after the match, because CS2 can remember changed keys.</> },
+    { title: 'Players change their observer key', text: <>{desktopServer ? <>CS2 needs its console port for that. Press Start CS2 in the app, on the main PC or on a paired station PC. Without the app, start it with <Code>-netconport 2020</Code>.</> : <>Start CS2 with <Code>-netconport 2020</Code>, on the server PC or on a station PC that is paired with the app.</>} Then use Fixed observer keys under Setup in the Director. Release them after the match, because CS2 can remember changed keys.</> },
     { title: 'Player cameras', text: <>Add a camera address to a <To to="/admin/players">player</To>, then adjust the picture under <To to="/admin/cameras">Cameras</To>. VDO.Ninja view links, browser video and MJPEG work. The HUD shows the camera of the player being watched. Only use feeds you have permission for.</> },
   ] },
   { id: 'design', title: 'HUD and sponsors', entries: [

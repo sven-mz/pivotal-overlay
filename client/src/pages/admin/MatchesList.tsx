@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useLive } from '@/contexts/LiveContext';
 import { useOutput } from '@/director/useOutput';
-import { AddToObs } from '@/components/admin/add-to-obs';
+import { AddToObs } from '@/components/admin/app-buttons';
 import { deleteWarning, useMatchActions } from '@/hooks/useMatchActions';
 import { useSearch, useTable } from '@/hooks/useTable';
 import { formatMatchDate, parseServerDate, upcomingOf } from '@/lib/dates';

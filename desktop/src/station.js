@@ -28,7 +28,7 @@ async function startOf(pid) {
 
 /** This PC as a station: it asks the server on the main PC once a second what belongs here. */
 export class Station {
-  /** @param {{tools:typeof import('../../server/src/thisPc'), version:string, onChange:()=>void}} options */
+  /** @param {{tools:typeof import('../../server/src/thisPc'), version:string, onChange:()=>void, onPort:()=>void}} options */
   constructor(options) {
     Object.assign(this, options)
     this.state = { online: false }
@@ -114,10 +114,12 @@ export class Station {
   /** Sets the keys. The next round tells the main PC how it went. */
   async work({ id, port, names }) {
     this.lastJob = id
-    const { keyCommands, safeName, sendConsole } = this.tools
+    const { keyCommands, safeName, sendConsole } = this.tools, { link } = this
     try {
       const keys = Object.entries(names)
       if (!Number.isInteger(port) || port < 1024 || port > 65535 || !keys.every(([key, name]) => /^\d$/.test(key) && safeName(name))) throw Error()
+      // Start CS2 on this PC uses the port that the Director asked for last.
+      if (link.port !== port) { link.port = port; this.onPort() }
       await sendConsole(port, keyCommands(names))
       this.done = { id }
     } catch { this.done = { id, error: 'CS2 did not answer.' } }

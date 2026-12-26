@@ -8,6 +8,8 @@ export const desktopApp = typeof window === 'undefined' ? undefined : (window as
   settings: () => void;
   /** Adds the overlay of a match, or `live`, to the OBS of this PC. Resolves to what was done or went wrong. */
   addToObs?: (id: string) => Promise<{ ok: boolean; text: string } | undefined>;
+  /** Starts CS2 on this PC with this console port. */
+  startCs2?: (port: number) => Promise<{ ok: boolean; text: string } | undefined>;
   /** How to reach the OBS of this PC, or why that is not possible. */
   obsLogin?: () => Promise<{ port: number; password: string } | string | undefined>;
   /** Takes these keys, given as action and key, in place of the ones before. Resolves to the actions whose key was not free. */

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { isPort, startCs2 } from './cs2.js'
 import { addOverlay, obsLogin, withObs } from './obs.js'
 import { Server } from './server.js'
 import { Station } from './station.js'
@@ -36,8 +37,10 @@ const server = new Server({
   folder, version: app.getVersion(), onDown: failed,
 })
 
+/** What touches CS2 on this PC. */
+const tools = createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js'))
 const station = new Station({
-  tools: createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js')),
+  tools, onPort: save,
   version: app.getVersion(),
   onChange: () => {
     pcWin?.webContents.send('pc', pcState())
@@ -276,6 +279,11 @@ ipcMain.handle('obs:add', (event, id) => {
   if (!isOwn(event.senderFrame?.url) || !/^[\w-]+$/.test(id)) return
   return addToObs(origin() + '/overlay/' + id, BrowserWindow.fromWebContents(event.sender))
 })
+const launch = port => startCs2(port, tools).then(text => ({ ok: true, text }), error => ({ ok: false, text: error.message }))
+ipcMain.handle('cs2:start', (event, port) => {
+  if (!isOwn(event.senderFrame?.url)) return
+  return isPort(port) ? launch(port) : { ok: false, text: 'Use a console port from 1024 to 65535.' }
+})
 /** For the Director, which talks to OBS itself. */
 ipcMain.handle('obs:login', async event => {
   if (!isOwn(event.senderFrame?.url)) return
@@ -320,6 +328,7 @@ ipcMain.handle('pc:obs', fromPc(() => {
   const { server, id } = settings.station ?? {}
   return server && addToObs(server + '/overlay/station/' + id, pcWin)
 }))
+ipcMain.handle('pc:cs2', fromPc(() => launch(settings.station?.port ?? 2020)))
 ipcMain.handle('pc:update', fromPc(() => updates.click()))
 ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return 'Use a port from 1024 to 65535.'

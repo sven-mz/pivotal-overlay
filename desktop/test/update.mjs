@@ -19,7 +19,7 @@ async function until(what, check, seconds = 60) {
 
 // A server on this PC stands in for the releases on GitHub.
 const express = createRequire(path.join(root, 'runtime/server/package.json'))('express')
-const releases = express().use((req, _res, next) => { console.log(req.method, req.url); next() }).use(express.static(path.join(root, 'dist'))).listen(8099, '127.0.0.1')
+const releases = express('#add-obs').use((req, _res, next) => { console.log(req.method, req.url); next() }).use(express.static(path.join(root, 'dist'))).listen(8099, '127.0.0.1')
 writeFileSync(path.join(path.dirname(exe), 'resources/app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:8099\nupdaterCacheDirName: pivotal-overlay-test\n')
 
 const app = await _electron.launch({ executablePath: exe })
@@ -97,9 +97,22 @@ await page.fill('#code', code)
 await page.click('#connect')
 await until('the station', async () => { const { app } = await api('/' + id, 'GET'); return app?.online && app.cs2 && app.restart })
 assert.ok(existsSync(path.join(cfg, 'gamestate_integration_pivotaloverlay.cfg')))
+const press = async button => {
+  await page.click(button)
+  await page.waitForSelector(button + ':enabled')
+  return page.textContent('#note')
+}
+assert.match(await press('#start-cs2'), /^CS2 already runs, but without/)
 game.kill()
 await until('the end of the game', async () => { const { app } = await api('/' + id, 'GET'); return app.online && !app.cs2 && !app.restart })
 console.log('The station works')
+
+// A program that notes how it was called stands in for Steam.
+const called = path.join(temp, 'called.txt')
+execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -OutputType ConsoleApplication -OutputAssembly '${path.join(temp, 'steam/steam.exe')}' -TypeDefinition 'public class P { public static void Main(string[] a) { System.IO.File.WriteAllText(@"${called}", string.Join(" ", a)); } }'`])
+assert.equal(await press('#start-cs2'), 'Steam starts CS2 with console port 2020.')
+await until('Steam', () => existsSync(called) && readFileSync(called, 'utf8') === '-applaunch 730 -netconport 2020')
+console.log('CS2 starts')
 
 // A real OBS whose WebSocket server is still off. The app turns it on while OBS is closed.
 const obs = path.join(process.env.APPDATA, 'obs-studio'), bin = path.join(process.env.OBS_FOLDER, 'bin/64bit')
@@ -107,16 +120,11 @@ mkdirSync(path.join(obs, 'plugin_config/obs-websocket'), { recursive: true })
 writeFileSync(path.join(obs, 'plugin_config/obs-websocket/config.json'), JSON.stringify({ alerts_enabled: false, auth_required: true, first_load: false, server_enabled: false, server_password: 'a password', server_port: 4455 }))
 // Without this, OBS starts with its wizard.
 for (const name of ['global.ini', 'user.ini']) writeFileSync(path.join(obs, name), '[General]\nFirstRun=true\nEnableAutoUpdates=false\n')
-const press = async () => {
-  await page.click('#add-obs')
-  await page.waitForSelector('#add-obs:enabled')
-  return page.textContent('#note')
-}
-assert.equal(await press(), 'Start OBS, then try again.')
+assert.equal(await press('#add-obs'), 'Start OBS, then try again.')
 spawn(path.join(bin, 'obs64.exe'), ['--minimize-to-tray', '--disable-shutdown-check', '--disable-updater'], { cwd: bin, stdio: 'ignore' })
 let answer
-try { await until('OBS', async () => /^The overlay is now in the OBS scene/.test(answer = await press()), 90) } finally { console.log(answer) }
-answer = await press()
+try { await until('OBS', async () => /^The overlay is now in the OBS scene/.test(answer = await press('#add-obs')), 90) } finally { console.log(answer) }
+answer = await press('#add-obs')
 console.log(answer)
 assert.match(answer, /^The overlay is already in the OBS scene/)
 process.exit()

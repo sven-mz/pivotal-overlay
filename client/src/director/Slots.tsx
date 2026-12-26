@@ -1,7 +1,9 @@
 import {useCallback,useEffect,useState} from 'react';
+import {StartCs2} from '@/components/admin/app-buttons';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {NativeSelect} from '@/components/ui/native-select';
+import {desktopApp} from '@/config';
 import {isOutage} from '@/lib/retry';
 import {useUnsaved} from '@/lib/unsaved';
 import api,{apiError} from '@/services/api';
@@ -20,7 +22,7 @@ const seatsOf=(keys:Keys)=>{
 const keysOf=(seats:string[]):Keys=>Object.fromEntries(seats.flatMap((steam,i)=>steam?[[steam,(i+1)%10]]:[]));
 
 /** Gives every player one number key for the whole match, whatever side they are on. */
-export default function Slots({match,game,disabled,secret}:{match:Match;game:CS2GameState|null;disabled:boolean;secret:string}){
+export default function Slots({match,game,station,disabled,secret}:{match:Match;/** The match is on a station, so its CS2 is not the one of this PC. */station:boolean;game:CS2GameState|null;disabled:boolean;secret:string}){
   /** The keys that CS2 has now. Others can change them too. */
   const [saved,keep]=useState<string[]>();
   /** What was chosen here but not applied, and what was saved when that began. */
@@ -54,7 +56,7 @@ export default function Slots({match,game,disabled,secret}:{match:Match;game:CS2
     }finally{wait(false);}
   }
   return <>
-    <p className={help}>Players keep their key after a side change. Start CS2 with <code className="whitespace-nowrap">-netconport {port}</code>, on the server PC or on a station PC that is paired with the app.</p>
+    <p className={help}>Players keep their key after a side change. {desktopApp?.startCs2?<>CS2 needs its console port for that. {station?'Press Start CS2 in the app on the station PC.':'Start CS2 here, or add'}{!station&&<> <code className="whitespace-nowrap">-netconport {port}</code> to its launch options in Steam.</>}</>:<>Start CS2 with <code className="whitespace-nowrap">-netconport {port}</code>, on the server PC or on a station PC that is paired with the app.</>}</p>
     <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">{[0,5,1,6,2,7,3,8,4,9].map(i=>
       <label key={i} className="flex min-w-0 items-center gap-2 font-semibold"><span className="w-3 shrink-0">{(i+1)%10}</span>
         <NativeSelect className="min-w-0 flex-1" value={seats[i]} disabled={disabled||busy||!saved} onChange={e=>seat(placeKey(seats,i,e.target.value))}>
@@ -64,6 +66,7 @@ export default function Slots({match,game,disabled,secret}:{match:Match;game:CS2
         </NativeSelect></label>)}</div>
     <label className="flex items-center justify-between gap-3 font-semibold">Console port<Input className="w-24" type="number" min={1024} max={65535} value={port||''} onChange={e=>listen(+e.target.value)}/></label>
     <div className="flex flex-wrap gap-1.5">
+      {!station&&<StartCs2 size="sm" port={port}/>}
       <Button variant="outline" size="sm" disabled={disabled||busy||!saved||!live.length} onClick={()=>seat(fillKeys(game))}>Fill from game</Button>
       <Button size="sm" disabled={disabled||busy||!saved||replaced||!seats.some(Boolean)} onClick={()=>send(seats)}>Apply</Button>
       <Button variant="outline" size="sm" disabled={disabled||busy||!active} onClick={()=>send(empty())}>Release</Button>

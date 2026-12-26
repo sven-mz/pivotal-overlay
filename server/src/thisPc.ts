@@ -100,6 +100,8 @@ function steamRoots() {
   } catch {/* Steam is not registered for this user. */}
   return roots;
 }
+/** The program that starts games. */
+export const findSteam = () => steamRoots().map(root=>path.join(root,process.platform==='win32'?'steam.exe':'steam.sh')).find(file=>fs.existsSync(file)) ?? null;
 /** The CS2 config folder. Steam lists further libraries, for example on other drives. */
 export function findCs2() {
   for (const root of steamRoots()) {

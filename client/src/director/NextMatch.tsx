@@ -2,7 +2,7 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {Check} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {AddToObs} from '@/components/admin/add-to-obs';
+import {AddToObs,StartCs2} from '@/components/admin/app-buttons';
 import {InstallConfig} from '@/components/admin/install-config';
 import {TeamLogo} from '@/components/admin/page';
 import {useMatchActions} from '@/hooks/useMatchActions';
@@ -50,7 +50,7 @@ export default function NextMatch({match,after=[]}:{match:Match;after?:Match[]})
         <Button variant="outline" size="sm" onClick={()=>copyOverlay(match.id)}>Copy link</Button></Step>
       <Step done={data.ok} title="CS2 data" note={data.note}>
         {health?.station?<Button asChild variant="outline" size="sm"><Link to="/admin/stations">Stations</Link></Button>:<><Button variant="outline" size="sm" onClick={()=>saveConfig(match)}>Download</Button>
-        <InstallConfig size="sm" install={live=>gsiApi.install(match.id,live)}/></>}</Step>
+        <InstallConfig size="sm" install={live=>gsiApi.install(match.id,live)}/><StartCs2 size="sm"/></>}</Step>
     </ul>
     <Button asChild className="mt-2.5"><Link to={'/director/console/'+match.id}>Open this match</Link></Button>
     {!!after.length&&<><h3 className="mt-auto pt-4 pb-1.5 font-bold">After that</h3>

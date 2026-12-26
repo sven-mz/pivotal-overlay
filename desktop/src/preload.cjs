@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('desktopApp', {
   settings: () => ipcRenderer.send('open-settings'),
   addToObs: id => ipcRenderer.invoke('obs:add', id),
+  startCs2: port => ipcRenderer.invoke('cs2:start', port),
   obsLogin: () => ipcRenderer.invoke('obs:login'),
   hotkeys: keys => ipcRenderer.invoke('hotkeys', keys),
   onHotkey: perform => {

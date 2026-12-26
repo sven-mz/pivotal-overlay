@@ -12,7 +12,7 @@ import { useLive } from '@/contexts/LiveContext';
 import { useClock } from '@/director/automation';
 import { dataStatus, useHealth, type Health } from '@/director/useHealth';
 import { useOutput } from '@/director/useOutput';
-import { AddToObs } from '@/components/admin/add-to-obs';
+import { AddToObs } from '@/components/admin/app-buttons';
 import { useMatchActions } from '@/hooks/useMatchActions';
 import { useStreams } from '@/hooks/useStreams';
 import { formatMatchDate, upcomingOf } from '@/lib/dates';

@@ -9,7 +9,7 @@ import { serverPC } from '@/lib/address'
 import { matchName } from '@/lib/match'
 import type { Match } from '@/types/catalog'
 import { gsiApi } from '@/services/api'
-import { AddToObs } from './add-to-obs'
+import { AddToObs, StartCs2 } from './app-buttons'
 import { InstallConfig } from './install-config'
 import { ConfirmDialog } from './page'
 import type { Tone } from './status'
@@ -52,6 +52,7 @@ export function Connections({ match, health, data }: { match: Match; health?: He
         note={data?.ok ? `Last data ${data.text}.` : station ? `The match is on ${station.name}, which has its own config.` : `Install the config on ${serverPC}, or download it for another one.`}>
         {station ? <Button asChild variant="outline"><Link to="/admin/stations">Open stations</Link></Button> : <>
           <InstallConfig install={(live) => gsiApi.install(match.id, live)} />
+          <StartCs2 />
           <Button type="button" variant="outline" onClick={() => saveConfig(match)}>Download config</Button>
           <HudConfigs /></>}
       </Group>
