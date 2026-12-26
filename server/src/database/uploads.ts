@@ -1,12 +1,9 @@
 import type Database from 'better-sqlite3';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { uploadsDir } from '../paths';
 
-const file = process.env.OVERLAY_DB;
-/** Uploaded images. A test database gets a folder of its own, so it can never delete the real files. */
-export const uploadsDir = !file ? path.join(__dirname,'../../images/uploads')
-  : file === ':memory:' ? path.join(os.tmpdir(),'pivotal-overlay-uploads') : path.join(path.resolve(path.dirname(file)),'uploads');
+export { uploadsDir };
 const before = ['../../uploads','../../data/uploads'].map(dir=>path.join(__dirname,dir));
 
 const columns = [['teams','logo_url'],['players','picture_url'],['sponsors','logo'],

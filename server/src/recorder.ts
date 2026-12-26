@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import zlib from 'node:zlib';
+import {recordingsDir} from './paths';
 
 /** Raw game data of a match, packet by packet, to look at real data or play a match again without CS2.
     One gzip file per recording: each line is `{"t":ms since the start,"body":packet without its token}`. */
-export const recordingsDir = process.env.RECORDINGS_DIR || path.join(__dirname, '../data/recordings');
+export {recordingsDir};
 
 /** The match a recording is played in from the Director, and the real match it is a copy of. */
 export const playback:{id:string;source:string|null} = {id:'demo-playback',source:null};

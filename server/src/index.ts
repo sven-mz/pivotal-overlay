@@ -28,12 +28,14 @@ import matchMapsRouter from './routes/matchMaps';
 import hudsRouter from './routes/huds';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
+import { dataDir, seedHuds } from './paths';
 import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,playback,sourceOf} from './recorder';
 import {playbackRouter} from './playback';
 
 const app = express();
 const PORT = parseInt(process.env.SERVER_PORT || '3000');
-const WS_PORT = parseInt(process.env.WS_PORT || '3001');
+/** An extra port for the client, so links made while it still ran on its own keep working. */
+const CLIENT_PORT = parseInt(process.env.CLIENT_PORT || '') || undefined;
 
 backupAtStart(db);
 // Initialize database
@@ -43,7 +45,8 @@ installObserver();
 installStations();
 installStreams();
 // Only the standard database owns the files in the old folders.
-if (!process.env.OVERLAY_DB) try { moveUploads(db); } catch (e) { console.warn('Uploads could not be moved to images/uploads:', (e as Error).message); }
+if (!process.env.OVERLAY_DB && !dataDir) try { moveUploads(db); } catch (e) { console.warn('Uploads could not be moved to images/uploads:', (e as Error).message); }
+seedHuds();
 for (const {folder,error} of syncHudTemplates(db)) console.warn('HUD template', folder, 'skipped:', error);
 
 // Middleware
@@ -54,6 +57,11 @@ const origins = (process.env.CLIENT_ORIGINS ||
 const keyRequired = !['127.0.0.1','localhost','::1'].includes(host) || process.env.REQUIRE_ADMIN_KEY === 'true';
 const adminKey = process.env.ADMIN_KEY || randomBytes(24).toString('hex');
 if (keyRequired && !process.env.ADMIN_KEY) console.log('Temporary admin key:', adminKey);
+const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(name => `http://${name}:${port}`));
+/** Whether a page may talk to this server. A page of this server on any address is only trusted with a key:
+    without one, a website could point its own name at 127.0.0.1 and pass as such a page. */
+const trusted = ({origin, host: own}: {origin?:string;host?:string}) => !origin || origins.includes(origin) || local.includes(origin) ||
+  (keyRequired && origin === 'http://' + own);
 app.use(cors({ origin: origins }));
 app.get('/api/access', (_req, res) => {res.set('Cache-Control','no-store').json({keyRequired});});
 app.use('/api', (req, res, next) => {
@@ -61,7 +69,7 @@ app.use('/api', (req, res, next) => {
       (req.method === 'POST' && req.path === '/gsi')) return next();
   if (!keyRequired) {
     // Without a key, browsers must not let other websites change local data.
-    if (req.headers.origin && !origins.includes(req.headers.origin)) return res.sendStatus(403);
+    if (!trusted(req.headers)) return res.sendStatus(403);
     return next();
   }
   if (req.headers.authorization !== 'Bearer ' + adminKey) return res.sendStatus(401);
@@ -110,7 +118,7 @@ const latest = new Map<string, string>();
 game.players = id => Object.keys(JSON.parse(latest.get(id)||'{}').allplayers||{});
 for (const row of db.prepare('SELECT * FROM results').all() as {match_id:string,snapshot:string}[])
   latest.set(row.match_id,row.snapshot);
-export const wss = new WebSocketServer({ host, port: WS_PORT, maxPayload: 1024 });
+export const wss = new WebSocketServer({ maxPayload: 1024, ...(process.env.WS_PORT ? { host, port: parseInt(process.env.WS_PORT) } : { noServer: true }) });
 const roles = new Map<WebSocket,string>();
 const seen = new Map<string,number>();
 const rejected = new Map<string,string>();
@@ -135,7 +143,7 @@ const exists = db.prepare('SELECT 1 FROM matches WHERE id=?');
 wss.on('connection', (ws, request) => {
   ws.on('error', () => ws.terminate());
   const id = new URLSearchParams(request.url?.split('?')[1]).get('matchId');
-  if (!id || !exists.get(id) || (request.headers.origin && !origins.includes(request.headers.origin))) {
+  if (!id || !exists.get(id) || !trusted(request.headers)) {
     ws.close(1008, 'Invalid match or origin');
     return;
   }
@@ -533,7 +541,30 @@ app.get('/api/gsi/state/:id', (req, res) => {
 });
 
 app.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', clients: subscriptions.size, hasGameState: latest.size > 0 });
+  res.json({ status: 'ok', instance: process.env.INSTANCE_ID, clients: subscriptions.size, hasGameState: latest.size > 0 });
 });
 
-export const server = app.listen(PORT, host, () => console.log('GSI server listening on', host, PORT, 'WebSocket', WS_PORT));
+// The built client. In development Vite serves it, and an old build must not stand in for it.
+const client = path.join(__dirname, '../../client/dist'), page = path.join(client, 'index.html');
+if (__filename.endsWith('.js') && fs.existsSync(page)) {
+  // The names of these files change with their content.
+  app.use('/assets', express.static(path.join(client, 'assets'), { immutable: true, maxAge: '1y' }), (_req, res) => { res.sendStatus(404); });
+  app.use(express.static(client, { index: false }));
+  app.use((req, res, next) => {
+    if (!['GET','HEAD'].includes(req.method) || /^\/(api|images|huds|health|feed)(\/|$)/.test(req.path) || !req.accepts('html')) return next();
+    // Configs for CS2 need this port, also when the page came through another one.
+    const html = fs.readFileSync(page, 'utf8').replace('<head>', `<head><meta name="server-port" content="${PORT}">`);
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  });
+}
+
+function listen(port: number, failed: (error: Error) => void) {
+  const http = app.listen(port, host, (error?: Error) => error ? failed(error) : console.log('Listening on', host, port));
+  http.on('upgrade', (request, socket, head) => {
+    if (request.url?.split('?')[0] !== '/feed') { socket.destroy(); return; }
+    wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
+  });
+  return http;
+}
+export const server = listen(PORT, error => { console.error('The server could not start:', error.message); process.exit(1); });
+if (CLIENT_PORT && CLIENT_PORT !== PORT) listen(CLIENT_PORT, error => console.warn('Old links on port', CLIENT_PORT, 'do not work:', error.message));

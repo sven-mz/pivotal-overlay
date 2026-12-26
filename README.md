@@ -30,9 +30,20 @@ The teams, players and sponsors are invented.
 | **Round replay** | **Results** |
 | ![Replay of a round on the radar with its kills](docs/screenshots/replay.jpg) | ![Series result with map scores and the numbers of all players](docs/screenshots/results.jpg) |
 
+## Windows app
+
+The installer contains everything, Node is not needed. Get it from the releases on GitHub. It is not signed yet, so Windows SmartScreen warns: choose **More info**, then **Run anyway**.
+
+- Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
+- If the server stops by accident, it starts again on its own.
+- **File > Settings** opens the app to other PCs, shows the address and the admin key, and changes the port.
+- Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **File > Open data folder** opens. Updates and uninstalling leave it alone.
+- To take over the data of a project folder, quit the app, then copy the content of `server/data` and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
+- Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
+
 ## Quick start
 
-Tested with Node 24.
+To run it from the source instead. Tested with Node 24.
 
 1. Run this in the project folder:
 
@@ -40,7 +51,7 @@ Tested with Node 24.
    npm start
    ```
 
-   It installs the packages when needed and starts server and client. Stop both with Ctrl+C.
+   It installs the packages when needed, builds the client and starts the server. Stop it with Ctrl+C.
 
 2. Open `http://localhost:5176/admin/matches` and create a match.
 3. Open the match and choose **Install config** under CS2 data, then restart CS2. If CS2 runs on another PC, use **Download config** and copy the file into its [config folder](#cs2-config-folder).
@@ -73,21 +84,22 @@ Keep the config file private, it contains a token. The folder is `game/csgo/cfg`
 
 ## Stations on other PCs
 
+In the Windows app, turn on **Let other PCs connect** under **File > Settings**, then go on with step 4.
+
 With 192.168.1.20 as the address of the server PC:
 
 1. Set these in `server/.env`:
 
    ```
    SERVER_HOST=0.0.0.0
-   CLIENT_ORIGINS=http://localhost:5176,http://192.168.1.20:5176
    ADMIN_KEY=<a long random text>
    ```
 
-2. Restart with `npm start -- --host`.
-3. Allow ports 3000 and 5176 in the Windows firewall, for the private network only.
-4. Enter the address on the Stations page before copying links and downloading configs.
+2. Restart with `npm start`.
+3. Allow port 3000 in the Windows firewall, for the private network only.
+4. Open the admin on port 3000 and enter the address on the Stations page before copying links and downloading configs.
 
-To use a name such as `server-pc`, add `http://server-pc:5176` to `CLIENT_ORIGINS` too.
+OBS links with port 5176 keep working, but on other PCs only if the firewall allows that port too.
 
 ## Configuration
 
@@ -96,11 +108,12 @@ The server reads `server/.env`, Vite reads `.env` in the project root. Restart b
 | Variable | File | Purpose |
 | --- | --- | --- |
 | `SERVER_PORT` | both | API and game data, default 3000 |
-| `WS_PORT` | both | WebSocket, default 3001 |
-| `CLIENT_PORT` | root | Admin and overlay, default 5176 |
-| `CLIENT_ORIGINS` | server | Allowed client addresses, needed with another client port |
+| `WS_PORT` | both | An extra port for the WebSocket. By default it is `/feed` on the server port |
+| `CLIENT_PORT` | root | Second port for admin and overlay, default 5176. The only one with `npm run dev` |
+| `CLIENT_ORIGINS` | server | Allowed client addresses, needed when the client is hosted elsewhere or `npm run dev` uses another address |
 | `SERVER_HOST`, `ADMIN_KEY`, `REQUIRE_ADMIN_KEY` | server | See [Access and admin key](#access-and-admin-key) |
 | `STEAM_PATH` | server | Steam folder, if CS2 is not found |
+| `DATA_DIR` | server | A folder for database, backups, uploads, recordings and HUD templates. Existing data is not moved |
 | `HUDS_DIR` | server | Another folder for HUD templates |
 | `RECORDINGS_DIR` | server | Another folder for recordings |
 
@@ -120,9 +133,10 @@ server/    API, game data and WebSocket
   images/    All images, with your own in images/uploads and images/hltv, not in git
 client/    Admin, Director and overlay
 huds/      HUD templates, one folder each
+desktop/   Windows app
 ```
 
-`npm start` in the project folder runs both with hot reload. To work on one part alone, use these commands in its folder:
+`npm run dev` in the project folder runs both with hot reload. Add `-- --host` to open it to other PCs. To work on one part alone, use these commands in its folder:
 
 | Command | `server` | `client` |
 | --- | --- | --- |
@@ -137,6 +151,17 @@ huds/      HUD templates, one folder each
 
 To give the built-in HUD its own version of a scene, add a default React export that accepts `SceneProps` (`client/src/director/Scenes.tsx`) at `client/src/huds/<slug>/scenes/<sceneKey>.tsx`. Render `props.children` to keep the HUD underneath. The scene keys are in `client/src/director/program.ts`, plus `duel` and `clutch`.
 
+### Windows app
+
+`desktop/` is an Electron shell that runs the same server as a process of its own. Run these there after `npm install`:
+
+| Command | |
+| --- | --- |
+| `npm start` | Build server and client and open the app |
+| `npm run dist` | Build the installer into `desktop/dist`, on Windows |
+
+GitHub Actions builds the installer after every change in `desktop/`. A tag such as `v0.1.0` also puts it into a draft release.
+
 ## Backups
 
 The server saves a copy of the database in `server/data/backups` at the start, after every map and before every recovery, and keeps the last 20. Uploaded images in `server/images/uploads` and recordings in `server/data/recordings` are not part of it. **Help** in the app explains how to go back to a copy.
@@ -145,7 +170,7 @@ The server saves a copy of the database in `server/data/backups` at the start, a
 
 The overlay shows no error messages in OBS. Open Director to see the state of the connection, and **Help** in the app for common problems.
 
-- **Disconnected:** check that server and client are running and that no other program uses port 3000 or 3001.
+- **Disconnected:** check that the server is running and that no other program uses port 3000.
 - **No game data:** check that the config is in the right folder and belongs to this match or its station, then restart CS2. A station waits for a new map unless you choose **Use the running game**.
 - **Nothing in OBS:** check the link and that **Clear graphics** is not active, then refresh the browser source.
 

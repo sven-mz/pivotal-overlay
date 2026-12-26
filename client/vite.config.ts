@@ -6,7 +6,7 @@ import path from 'path'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, path.resolve(import.meta.dirname, '..'), '')
   const target = 'http://127.0.0.1:' + (env.SERVER_PORT || '3000')
-  const proxy = { '/feed': {target:'ws://127.0.0.1:' + (env.WS_PORT || '3001'),ws:true}, ...Object.fromEntries(['/api','/images','/huds','/health'].map(prefix=>[prefix,target])) }
+  const proxy = { '/feed': {target:env.WS_PORT ? 'ws://127.0.0.1:' + env.WS_PORT : target.replace('http','ws'),ws:true}, ...Object.fromEntries(['/api','/images','/huds','/health'].map(prefix=>[prefix,target])) }
   // Vite refuses names it does not know. The server already lists them, and only this setting is read from its file.
   const { CLIENT_ORIGINS = '' } = loadEnv(mode, path.resolve(import.meta.dirname, '../server'), 'CLIENT_ORIGINS')
   const allowedHosts = CLIENT_ORIGINS.split(',').filter(origin => URL.canParse(origin)).map(origin => new URL(origin).hostname)
