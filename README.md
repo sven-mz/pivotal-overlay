@@ -36,6 +36,8 @@ The installer contains everything, Node is not needed. Get it from the releases 
 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
 - If the server stops by accident, it starts again on its own.
+- The Director has a window of its own. While it is only closed, it goes on switching OBS.
+- New versions are downloaded in the background. **File > Restart to update** installs them, but never while a match is live.
 - **File > Settings** opens the app to other PCs, shows the address and the admin key, and changes the port.
 - Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **File > Open data folder** opens. Updates and uninstalling leave it alone.
 - To take over the data of a project folder, quit the app, then copy the content of `server/data` and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
@@ -160,7 +162,7 @@ To give the built-in HUD its own version of a scene, add a default React export 
 | `npm start` | Build server and client and open the app |
 | `npm run dist` | Build the installer into `desktop/dist`, on Windows |
 
-GitHub Actions builds the installer after every change in `desktop/`. A tag such as `v0.1.0` also puts it into a draft release.
+GitHub Actions builds the installer after every change in `desktop/`. It also updates an older version with it to try that out. A tag such as `v0.2.0` puts it into a draft release. Installed apps find the update once you publish that release.
 
 ## Backups
 

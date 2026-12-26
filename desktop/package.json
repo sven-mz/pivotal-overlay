@@ -1,7 +1,7 @@
 {
   "name": "pivotal-overlay-desktop",
   "productName": "Pivotal Overlay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Counter-Strike 2 overlay for OBS, with an admin and a Director",
   "author": "Pivotal Overlay",
@@ -44,10 +44,24 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Pivotal-Overlay-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "sven-mz",
+      "repo": "pivotal-overlay"
     }
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }

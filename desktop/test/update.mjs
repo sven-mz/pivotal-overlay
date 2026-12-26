@@ -1,0 +1,56 @@
+// Tries out an installed older version on Windows: its windows, and the update to the version in dist/.
+// node test/update.mjs <installed exe>
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { _electron } from 'playwright-core'
+
+const root = path.resolve(import.meta.dirname, '..'), exe = path.resolve(process.argv[2])
+const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+const state = path.join(process.env.LOCALAPPDATA, 'Pivotal Overlay/server.json')
+async function until(what, check, seconds = 60) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) if (await check()) return
+  throw Error('Waited too long: ' + what)
+}
+
+// A server on this PC stands in for the releases on GitHub.
+const express = createRequire(path.join(root, 'runtime/server/package.json'))('express')
+const releases = express().use((req, _res, next) => { console.log(req.method, req.url); next() }).use(express.static(path.join(root, 'dist'))).listen(8099, '127.0.0.1')
+writeFileSync(path.join(path.dirname(exe), 'resources/app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:8099\nupdaterCacheDirName: pivotal-overlay-test\n')
+
+const app = await _electron.launch({ executablePath: exe })
+const admin = await app.firstWindow()
+await admin.waitForSelector('text=Server online')
+const before = JSON.parse(readFileSync(state, 'utf8'))
+assert.notEqual(before.version, version)
+
+const [director] = await Promise.all([app.waitForEvent('window'), admin.click('nav a[href="/director/console"]')])
+await director.waitForURL('**/director/console')
+assert.match(admin.url(), /\/admin\//)
+
+/** Clicks the update entry of the menu and answers every question with the first button. */
+const click = live => app.evaluate(async ({ dialog, Menu }, live) => {
+  const real = globalThis.fetch, asked = []
+  if (live) globalThis.fetch = async () => ({ json: async () => [{ status: 'live' }] })
+  dialog.showMessageBox = async options => { asked.push(options.message); return { response: 0 } }
+  Menu.getApplicationMenu().getMenuItemById('update').click()
+  await new Promise(done => setTimeout(done, 300))
+  globalThis.fetch = real
+  return asked
+}, live)
+await until('the download', () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('update').label.startsWith('Restart to update')))
+assert.deepEqual(await click(true), ['A match is live.'])
+assert.equal(JSON.parse(readFileSync(state, 'utf8')).pid, before.pid)
+
+await click(false).catch(() => { /* The app quits before it can answer. */ })
+await until('the new version', async () => {
+  try {
+    const now = JSON.parse(readFileSync(state, 'utf8'))
+    return now.version === version && (await (await fetch('http://127.0.0.1:3000/health')).json()).instance === now.instance
+  } catch { return false }
+}, 120)
+console.log('Updated from', before.version, 'to', version)
+releases.close()
+process.exit()

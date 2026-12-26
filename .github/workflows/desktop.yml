@@ -35,25 +35,26 @@ jobs:
         run: npm version $env:GITHUB_REF_NAME.Substring(1) --no-git-tag-version --allow-same-version
       - run: npm run dist
         working-directory: desktop
-      - name: Install it and wait for the server
+      - name: Build an older version to update from
+        working-directory: desktop
+        run: npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=dist/old'
+      - name: Install the older version and update it
         shell: pwsh
         run: |
-          $setup = Get-Item desktop/dist/Pivotal-Overlay-Setup-*.exe
-          Start-Process $setup -ArgumentList '/S', "/D=$env:RUNNER_TEMP\pivotal" -Wait
-          Start-Process "$env:RUNNER_TEMP\pivotal\Pivotal Overlay.exe"
-          foreach ($i in 1..45) {
-            try { $page = Invoke-WebRequest http://127.0.0.1:3000/admin/matches -Headers @{ Accept = 'text/html' }; break } catch { Start-Sleep 1 }
-          }
+          Start-Process (Get-Item desktop/dist/old/Pivotal-Overlay-Setup-*.exe) -ArgumentList '/S', "/D=$env:RUNNER_TEMP\pivotal" -Wait
+          node desktop/test/update.mjs "$env:RUNNER_TEMP\pivotal\Pivotal Overlay.exe"
+          $failed = $LASTEXITCODE
           Get-Content "$env:LOCALAPPDATA\Pivotal Overlay\server.log"
-          if ($page.StatusCode -ne 200) { throw 'The installed app did not start its server.' }
+          exit $failed
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
           path: desktop/dist/Pivotal-Overlay-Setup-*.exe
           if-no-files-found: error
+      # The app reads latest.yml to find out about a new version.
       - name: Draft release
         if: github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" desktop/dist/Pivotal-Overlay-Setup-*.exe --draft --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" desktop/dist/Pivotal-Overlay-Setup-*.exe desktop/dist/*.blockmap desktop/dist/latest.yml --draft --generate-notes
