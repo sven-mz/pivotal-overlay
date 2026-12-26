@@ -2,7 +2,7 @@ import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
 import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,bindCommands,defaultBinds,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
 import {pickCurrent} from './current';
-import {accept,heard,installStations,stationByToken,stationOf,stationSettings,stationsRouter} from './stations';
+import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
 import broadcastRouter from './routes/broadcast';
@@ -66,7 +66,7 @@ app.use(cors({ origin: origins }));
 app.get('/api/access', (_req, res) => {res.set('Cache-Control','no-store').json({keyRequired});});
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' ||
-      (req.method === 'POST' && req.path === '/gsi')) return next();
+      (req.method === 'POST' && ['/gsi','/station-app/pair','/station-app/poll'].includes(req.path))) return next();
   if (!keyRequired) {
     // Without a key, browsers must not let other websites change local data.
     if (!trusted(req.headers)) return res.sendStatus(403);
@@ -88,7 +88,7 @@ app.use('/huds', (_req, res, next) => {
 
 // Refresh overlay metadata after operator changes, without polling every asset.
 app.use('/api',(req,res,next)=>{
-  if(!['GET','HEAD'].includes(req.method) && !/^\/(director|gsi|playback)(\/|$)/.test(req.path)){
+  if(!['GET','HEAD'].includes(req.method) && !/^\/(director|gsi|playback|station-app)(\/|$)/.test(req.path)){
     res.on('finish',()=>{
       if(res.statusCode<300) for(const [client,id] of subscriptions) {
         if(!exists.get(id)) {
@@ -235,8 +235,10 @@ app.put('/api/director/:id/slots',async(req,res)=>{
   // Releasing always frees the HUD, even when CS2 is already closed.
   if(!entries.length) saveSlots(id,{});
   binding.add(id);
-  try{await sendConsole(port,entries.length?[...defaultBinds(),...bindCommands(names)]:defaultBinds());}
-  catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+' on this PC. Nothing was changed.'
+  const lines=entries.length?[...defaultBinds(),...bindCommands(names)]:defaultBinds();
+  const station=stationConsole(id,port,lines);
+  try{await (station?station.done:sendConsole(port,lines));}
+  catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
     :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed.'});}
   finally{binding.delete(id);}
   if(entries.length) saveSlots(id,slots);
@@ -443,6 +445,7 @@ app.get('/api/gsi/hud/:name', (req, res) => {
   const name = req.params.name;
   return Object.keys(hudConfigs).includes(name) ? res.attachment(name).type('text').send(hudConfigs[name]) : res.sendStatus(404);
 });
+app.use('/api/station-app', stationAppRouter());
 app.use('/api/stations', stationsRouter({config:sendConfig,install:installConfig,warning:id=>rejected.get(id),
   changed:(...ids)=>{for(const id of ids)if(id)publish(id,JSON.stringify({director:outgoing(id),sent:Date.now()}));}}));
 

@@ -1,8 +1,10 @@
-// Tries out an installed older version on Windows: its windows, and the update to the version in dist/.
+// Tries out an installed older version on Windows: its windows, the update to the version in dist/, and then a station.
 // node test/update.mjs <installed exe>
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
@@ -21,7 +23,9 @@ const releases = express().use((req, _res, next) => { console.log(req.method, re
 writeFileSync(path.join(path.dirname(exe), 'resources/app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:8099\nupdaterCacheDirName: pivotal-overlay-test\n')
 
 const app = await _electron.launch({ executablePath: exe })
-const admin = await app.firstWindow()
+const first = await app.firstWindow()
+// A new PC is asked what it is for.
+const [admin] = await Promise.all([app.waitForEvent('window'), first.click('#main')])
 await admin.waitForSelector('text=Server online')
 const before = JSON.parse(readFileSync(state, 'utf8'))
 assert.notEqual(before.version, version)
@@ -55,4 +59,24 @@ await until('the new version', async () => {
 }, 120)
 console.log('Updated from', before.version, 'to', version)
 releases.close()
+
+// A second app as a station of the updated one, with a CS2 folder and a program called cs2.exe that stand in for the game.
+const temp = mkdtempSync(path.join(tmpdir(), 'pivotal-')), cs2 = path.join(temp, 'cs2.exe')
+const cfg = path.join(temp, 'steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/cfg')
+mkdirSync(cfg, { recursive: true })
+copyFileSync(process.execPath, cs2)
+const game = spawn(cs2, ['-e', 'setInterval(() => {}, 1000)'])
+const api = async (url, method = 'POST') => (await fetch('http://127.0.0.1:3000/api/stations' + url, { method, headers: { 'Content-Type': 'application/json' }, ...(method === 'POST' && { body: '{}' }) })).json()
+const { id } = await api(''), { code } = await api(`/${id}/pair`)
+const other = await _electron.launch({ executablePath: exe, env: { ...process.env, PIVOTAL_FOLDER: path.join(temp, 'app'), STEAM_PATH: path.join(temp, 'steam') } })
+const page = await other.firstWindow()
+await page.click('#station')
+await page.fill('#address', '127.0.0.1')
+await page.fill('#code', code)
+await page.click('#connect')
+await until('the station', async () => { const { app } = await api('/' + id, 'GET'); return app?.online && app.cs2 && app.restart })
+assert.ok(existsSync(path.join(cfg, 'gamestate_integration_pivotaloverlay.cfg')))
+game.kill()
+await until('the end of the game', async () => { const { app } = await api('/' + id, 'GET'); return app.online && !app.cs2 && !app.restart })
+console.log('The station works')
 process.exit()

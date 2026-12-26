@@ -18,6 +18,7 @@ async function copy(text) {
 $('copy-address').onclick = () => copy(current.addresses[0])
 $('copy-key').onclick = () => copy(current.key)
 $('folder').onclick = () => window.settings.folder()
+$('station').onclick = () => window.settings.station()
 $('update').onclick = () => window.settings.update()
 window.settings.onUpdate(label => { $('update').textContent = label })
 $('form').onsubmit = async event => {

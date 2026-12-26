@@ -1,9 +1,11 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { Server } from './server.js'
+import { Station } from './station.js'
 import { Updates } from './updates.js'
 
 const here = import.meta.dirname
@@ -14,9 +16,10 @@ const folder = process.env.PIVOTAL_FOLDER || (process.platform === 'win32' && pr
 app.setPath('userData', path.join(folder, 'app'))
 
 const file = path.join(folder, 'settings.json')
-/** `network` lets other PCs in, and then every change needs the key. */
+/** `mode` is main or station, and missing until it was chosen. `network` lets other PCs in, and then every change needs the key.
+    `station` is what this PC got when it was paired. */
 let settings = { port: 3000, network: false, key: randomBytes(24).toString('hex') }
-let settingsWin, tray, quitting = false, hinted = false
+let settingsWin, pcWin, tray, quitting = false, hinted = false
 const windows = {}, start = { admin: '/admin/dashboard', director: '/director/console' }
 
 const origin = () => `http://127.0.0.1:${settings.port}`
@@ -25,10 +28,22 @@ const isOwn = url => { try { return new URL(url).origin === origin() } catch { r
 const pathOf = win => { const url = win.webContents.getURL(); return isOwn(url) ? new URL(url).pathname : undefined }
 const outside = url => { if (/^https?:/i.test(url)) shell.openExternal(url) }
 
+const runtime = app.isPackaged ? path.join(process.resourcesPath, 'runtime') : path.join(here, '../runtime')
 const server = new Server({
-  runtime: app.isPackaged ? path.join(process.resourcesPath, 'runtime') : path.join(here, '../runtime'),
+  runtime,
   folder, version: app.getVersion(), onDown: failed,
 })
+
+const station = new Station({
+  tools: createRequire(import.meta.url)(path.join(runtime, 'server/dist/thisPc.js')),
+  version: app.getVersion(),
+  onChange: () => {
+    if (station.removed && settings.station) { settings.station = undefined; save(); openPc() }
+    pcWin?.webContents.send('pc', pcState())
+  },
+})
+const pcState = () => ({ mode: settings.mode, paired: !!settings.station, removed: !!station.removed, server: settings.station?.server,
+  station: { ...station.state, name: station.state.name ?? settings.station?.name, age: station.state.age ?? null }, pc: station.pc, version: app.getVersion(), update: updates.label })
 
 function save() {
   mkdirSync(folder, { recursive: true })
@@ -79,20 +94,59 @@ function show(name, page) {
 const open = page => show('admin', page)
 const openDirector = page => show('director', page ?? start.director)
 
+/** The small window that asks what this PC is for, and shows a station how it is. */
+function openPc() {
+  if (!pcWin) {
+    pcWin = new BrowserWindow({ width: 520, height: 600, icon, autoHideMenuBar: true, backgroundColor: '#101114',
+      webPreferences: { preload: path.join(here, 'pc-preload.cjs'), sandbox: true } })
+    pcWin.on('closed', () => {
+      pcWin = undefined
+      // Without an answer there is nothing to keep running.
+      if (!settings.mode) app.exit()
+    })
+    pcWin.loadFile(path.join(here, 'pc.html'))
+  }
+  pcWin.show()
+  pcWin.focus()
+}
+/** What a click on the icon brings up. */
+function front() {
+  if (settings.mode !== 'main') openPc()
+  else if (server.wanted) open()
+}
+function begin() {
+  menus()
+  if (settings.mode === 'main') return run()
+  if (settings.station) station.start(settings.station)
+  pcWin?.webContents.send('pc', pcState())
+  return openPc()
+}
+function choose(mode) {
+  const first = !settings.mode
+  settings.mode = mode
+  save()
+  if (!first) { app.relaunch(); return app.exit() }
+  if (mode === 'main') pcWin?.close()
+  return begin()
+}
+
 function openSettings() {
   if (settingsWin) return settingsWin.focus()
-  settingsWin = new BrowserWindow({ width: 560, height: 680, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
+  settingsWin = new BrowserWindow({ width: 560, height: 740, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
     webPreferences: { preload: path.join(here, 'settings-preload.cjs'), sandbox: true } })
   settingsWin.on('closed', () => { settingsWin = undefined })
   settingsWin.loadFile(path.join(here, 'settings.html'))
 }
 
 async function isLive() {
+  if (settings.mode === 'station') return !!station.state.live
   try { return (await (await fetch(origin() + '/api/matches', { signal: AbortSignal.timeout(2000) })).json()).some(m => m.status === 'live') } catch { return false }
 }
 
 /** Whether to go on, although a match may be on air. */
 async function mayStop(action) {
+  // The overlay does not run on a station.
+  if (settings.mode !== 'main') return true
   if (!await isLive()) return true
   const { response } = await dialog.showMessageBox({ type: 'warning', message: 'A match is live.', detail: 'The overlay leaves the stream and running recordings end.',
     buttons: [action, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
@@ -129,16 +183,24 @@ async function run() {
 
 const updates = new Updates({
   isLive,
-  onChange: () => { menus(); settingsWin?.webContents.send('update', updates.label) },
+  onChange: () => { menus(); settingsWin?.webContents.send('update', updates.label); pcWin?.webContents.send('pc', pcState()) },
   stop: async () => {
     quitting = true
+    station.stop()
     await server.stop()
     for (const win of BrowserWindow.getAllWindows()) win.destroy()
   },
-  resume: () => { quitting = false; run() },
+  resume: () => { quitting = false; begin() },
 })
 
 function menus() {
+  if (settings.mode !== 'main') {
+    // Edit is needed for the shortcuts that copy and paste.
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }]))
+    return tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open', click: openPc }, ...(settings.mode ? [{ label: updates.label, click: () => updates.click() }] : []), { type: 'separator' }, { label: 'Quit', click: quit },
+    ]))
+  }
   const settingsItem = { label: 'Settings', click: openSettings }, line = { type: 'separator' }
   const data = { label: 'Open data folder', click: () => shell.openPath(server.data) }
   const update = { id: 'update', label: updates.label, click: () => updates.click() }
@@ -172,6 +234,37 @@ ipcMain.handle('settings:get', fromSettings(() => ({ ...settings, addresses: add
 ipcMain.handle('settings:update', fromSettings(() => updates.click()))
 ipcMain.handle('settings:copy', fromSettings(text => clipboard.writeText(String(text))))
 ipcMain.handle('settings:folder', fromSettings(() => shell.openPath(server.data)))
+ipcMain.handle('settings:station', fromSettings(async () => {
+  const { response } = await dialog.showMessageBox(settingsWin, { type: 'question', message: 'Use this PC as a station?',
+    detail: 'The overlay, the admin and the Director then run on another PC. The data here stays, and you can change back.', buttons: ['Use as station', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
+  if (response !== 0 || !await mayStop('Stop the overlay')) return
+  await server.stop()
+  choose('station')
+}))
+const fromPc = work => (event, ...args) => { if (event.sender === pcWin?.webContents) return work(...args) }
+ipcMain.handle('pc:get', fromPc(pcState))
+ipcMain.handle('pc:choose', fromPc(mode => { if (['main', 'station'].includes(mode) && mode !== settings.mode) choose(mode) }))
+ipcMain.handle('pc:pair', fromPc(async (address, code) => {
+  try {
+    settings.station = await station.pair(String(address), String(code))
+    station.removed = false
+    save()
+    station.start(settings.station)
+    pcWin?.webContents.send('pc', pcState())
+    return ''
+  } catch (error) { return error.message }
+}))
+ipcMain.handle('pc:unpair', fromPc(() => {
+  station.stop()
+  settings.station = undefined
+  save()
+  pcWin?.webContents.send('pc', pcState())
+}))
+ipcMain.handle('pc:copy', fromPc(what => {
+  const { server, id } = settings.station ?? {}
+  if (server) clipboard.writeText(server + (what === 'dock' ? '/director/dock/station/' : '/overlay/station/') + id)
+}))
+ipcMain.handle('pc:update', fromPc(() => updates.click()))
 ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return 'Use a port from 1024 to 65535.'
   if (port === settings.port && network === settings.network && server.wanted) return ''
@@ -186,19 +279,20 @@ ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => { if (server.wanted) open() })
-  app.on('activate', () => { if (server.wanted) open() })
+  app.on('second-instance', front)
+  app.on('activate', front)
   app.on('window-all-closed', () => { /* The tray keeps the app running. */ })
   app.on('before-quit', event => { if (!quitting) { event.preventDefault(); quit() } })
   // Windows shows notifications only for a known app.
   app.setAppUserModelId('de.agileowl.pivotal-overlay')
   app.whenReady().then(() => {
-    try { settings = { ...settings, ...JSON.parse(readFileSync(file, 'utf8')) } } catch { save() }
+    // Before there were stations, every app was the main one.
+    try { settings = { ...settings, mode: 'main', ...JSON.parse(readFileSync(file, 'utf8')) } } catch { /* The first start asks what this PC is for. */ }
     tray = new Tray(icon.resize({ width: 32, height: 32 }))
     tray.setToolTip('Pivotal Overlay')
+    tray.on('click', () => front())
     menus()
-    tray.on('click', () => open())
     updates.start()
-    return run()
+    return settings.mode ? begin() : openPc()
   })
 }

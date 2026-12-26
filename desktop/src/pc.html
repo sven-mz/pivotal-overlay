@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Pivotal Overlay</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 24px; background: #101114; color: #f4f6fa; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 21px; }
+  p { margin: 0; color: #acb4c1; }
+  .choice { display: block; width: 100%; margin-top: 14px; padding: 16px; text-align: left; }
+  .choice strong { display: block; font-size: 17px; }
+  .choice span { color: #acb4c1; }
+  label { display: grid; gap: 5px; margin-top: 16px; font-weight: 600; }
+  input { padding: 8px 10px; border: 1px solid #4a5160; border-radius: 4px; background: #17191e; color: inherit; font: inherit; }
+  #code { text-transform: uppercase; letter-spacing: .15em; }
+  button { padding: 7px 14px; border: 0; border-radius: 4px; background: #2d323d; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { background: #3c4350; }
+  button[type=submit] { background: #6ba593; color: #101114; font-weight: 600; }
+  button:disabled { opacity: .6; }
+  :focus-visible { outline: 2px solid #78e1cc; outline-offset: 2px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin: 16px 0; padding: 16px 0; border: solid #2d323d; border-width: 1px 0; }
+  dt { color: #acb4c1; } dd { margin: 0; }
+  .bad { color: #ffac55; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+  #note { margin-top: 12px; min-height: 22px; }
+  footer { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #2d323d; color: #acb4c1; }
+  footer span { flex: 1; }
+</style>
+</head>
+<body>
+<main id="choose" hidden>
+  <h1>What is this PC for?</h1>
+  <button class="choice" id="main"><strong>Main PC</strong><span>Runs the overlay, the admin and the Director. Choose this if you only use one PC.</span></button>
+  <button class="choice" id="station"><strong>Station</strong><span>Runs CS2 and OBS for a main PC in the same network. It gets its CS2 config from there.</span></button>
+</main>
+<main id="pair" hidden>
+  <h1>Connect this station</h1>
+  <p>On the main PC, open Stations and press Pair station PC. It shows both.</p>
+  <form id="form">
+    <label>Address of the main PC <input id="address" placeholder="192.168.1.20:3000" autocomplete="off" spellcheck="false" required></label>
+    <label>Code <input id="code" autocomplete="off" spellcheck="false" maxlength="10" required></label>
+    <div class="row"><button type="submit" id="connect">Connect</button></div>
+  </form>
+</main>
+<main id="status" hidden>
+  <h1 id="name"></h1>
+  <dl>
+    <dt>Main PC</dt><dd id="server"></dd>
+    <dt>Match</dt><dd id="match"></dd>
+    <dt>Game data</dt><dd id="data"></dd>
+    <dt>CS2</dt><dd id="cs2"></dd>
+    <dt>OBS</dt><dd id="obs"></dd>
+  </dl>
+  <p>Add the OBS link once as a browser source with 1920 × 1080. The dock is a Director for this station inside OBS.</p>
+  <div class="row"><button id="copy-overlay">Copy OBS link</button><button id="copy-dock">Copy dock link</button><button id="unpair">Disconnect</button></div>
+</main>
+<p id="note" role="status"></p>
+<footer id="foot" hidden><span>Version <b id="version"></b></span><button id="update"></button><button id="switch">Use as main PC</button></footer>
+<script src="pc.js"></script>
+</body>
+</html>

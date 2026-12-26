@@ -161,7 +161,9 @@ export type Station = { id: number; name: string; match_id: string | null; waiti
   /** Limits of the player card in the buy time. Null is the standard. */
   card: Card | null;
   /** Automation rules for every match on the station. */
-  rules: Program['rules'] | null };
+  rules: Program['rules'] | null;
+  /** The app in station mode on its PC. Null when none is paired. */
+  app: { online: boolean; version: string; cs2: boolean; obs: boolean; restart: boolean; problem?: string } | null };
 export const stationsApi = {
   getAll: () => api.get<Station[]>('/stations', { timeout: 4000 }),
   getOne: (id: string) => api.get<Station>('/stations/' + id),
@@ -170,6 +172,9 @@ export const stationsApi = {
   update: (id: number, data: object) => api.patch<Station>(`/stations/${id}`, data),
   /** `match` is the one the page shows on it, `live` whether it says so. */
   delete: (id: number, match: string | null, live: boolean) => api.delete(`/stations/${id}`, { params: { match: match ?? '', live: live || undefined } }),
+  /** A code that pairs the app on the PC of the station. */
+  pair: (id: number) => api.post<{ code: string }>(`/stations/${id}/pair`),
+  unpair: (id: number) => api.delete(`/stations/${id}/pair`),
   config: (id: number, server: string) => api.post<string>(`/stations/${id}/config`, { server }, { responseType: 'text' }),
   install: (id: number, live: boolean) => api.post<{ folder: string }>(`/stations/${id}/install`, { live }),
 };

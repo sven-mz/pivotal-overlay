@@ -36,6 +36,7 @@ The installer contains everything, Node is not needed. Get it from the releases 
 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
 - If the server stops by accident, it starts again on its own.
+- The first start asks whether this is the main PC or a station. Choose **Main PC** if you only use one.
 - The Director has a window of its own. While it is only closed, it goes on switching OBS.
 - New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
 - **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
@@ -86,7 +87,9 @@ Keep the config file private, it contains a token. The folder is `game/csgo/cfg`
 
 ## Stations on other PCs
 
-In the Windows app, turn on **Let other PCs connect** under **Settings**, then go on with step 4.
+In the Windows app, turn on **Let other PCs connect** under **Settings**, then install the app on the other PCs too and choose **Station** there. On the main PC, press **Pair station PC** on the Stations page and enter the address and the code on the station. The app then installs the CS2 config by itself, sets fixed observer keys and tells the main PC whether CS2 and OBS run. Add the OBS link once by hand.
+
+Without the app on the station PC, go on with step 4. When you run it from the source, start here:
 
 With 192.168.1.20 as the address of the server PC:
 

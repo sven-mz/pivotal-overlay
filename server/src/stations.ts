@@ -1,17 +1,20 @@
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes,randomInt} from 'node:crypto';
 import {Router,type Request,type Response} from 'express';
 import db from './database/schema';
+import {configName,gsiConfig,hudConfigs} from './cs2';
 import {cardChanged,changeCard,changeRules,removes,rulesChanged,standardCard,type Card,type Rules} from './production';
 
 /** A production place. Its OBS link and CS2 config never change, only the match on it does. */
-type Station={id:number;name:string;match_id:string|null;waiting:number;token:string;card:string|null;rules:string|null};
+type Station={id:number;name:string;match_id:string|null;waiting:number;token:string;card:string|null;rules:string|null;
+  /** Hash of the secret that the app on the PC of the station has. */
+  app:string|null};
 
 export function installStations() {
   db.exec(`CREATE TABLE IF NOT EXISTS stations (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
     match_id TEXT UNIQUE REFERENCES matches(id) ON DELETE SET NULL, waiting INTEGER NOT NULL DEFAULT 0, card TEXT, rules TEXT)`);
   const columns=(db.pragma('table_info(stations)') as {name:string}[]).map(c=>c.name);
-  for(const column of ['card','rules'])if(!columns.includes(column))db.exec(`ALTER TABLE stations ADD COLUMN ${column} TEXT`);
+  for(const column of ['card','rules','app'])if(!columns.includes(column))db.exec(`ALTER TABLE stations ADD COLUMN ${column} TEXT`);
   // CS2 can still be on the server of a deleted match, so the next match waits as after any other change.
   db.exec(`CREATE TRIGGER IF NOT EXISTS stations_wait BEFORE DELETE ON matches
     BEGIN UPDATE stations SET waiting=1 WHERE match_id=OLD.id; END`);
@@ -43,14 +46,81 @@ export function stationOf(match:string) {
   return row&&{name:row.name,age:arrived.has(row.id)?Date.now()-arrived.get(row.id)!:null};
 }
 
+/* ---------- The desktop app in station mode, on the PC of a station ---------- */
+
+type AppStatus={version:string;cs2:boolean;obs:boolean;restart:boolean;problem?:string};
+type Job={id:number;port:number;lines:string[];finish:(error?:string)=>void};
+const apps=new Map<number,AppStatus&{at:number}>(),jobs=new Map<number,Job>();
+/** Codes that are shown right now. They work once and only for a short time. */
+const codes=new Map<string,{station:number;until:number}>();
+const CODE_TIME=10*60000,OFFLINE=6000,letters='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+let wrong=0,jobId=0;
+const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
+const online=(id:number)=>Date.now()-(apps.get(id)?.at??0)<OFFLINE;
+const forgetApp=(id:number)=>{apps.delete(id);jobs.get(id)?.finish('The station was disconnected.');for(const [code,c] of codes)if(c.station===id)codes.delete(code);};
+
+/** Sends commands to the CS2 of the station a match is on. Undefined when no app is paired with it, so CS2 is on this PC. */
+export function stationConsole(match:string,port:number,lines:string[]):{name:string;done:Promise<void>}|undefined {
+  const row=db.prepare('SELECT id,name FROM stations WHERE match_id=? AND app IS NOT NULL').get(match) as Pick<Station,'id'|'name'>|undefined;
+  if(!row)return undefined;
+  const done=new Promise<void>((resolve,reject)=>{
+    if(!online(row.id)||jobs.has(row.id)){reject(Error('The app on '+row.name+' is not connected.'));return;}
+    const timer=setTimeout(()=>finish('The app on '+row.name+' did not answer.'),10000);
+    const finish=(error?:string)=>{clearTimeout(timer);jobs.delete(row.id);if(error)reject(Error(error));else resolve();};
+    jobs.set(row.id,{id:++jobId,port,lines,finish});
+  });
+  return {name:row.name,done};
+}
+
+/** What the app of a station calls. It has no admin key, only the secret of its own station. */
+export function stationAppRouter() {
+  const router=Router();
+  router.post('/pair',(req,res)=>{
+    const code=String(req.body?.code??'').toUpperCase().replace(/[^A-Z0-9]/g,''),found=codes.get(code);
+    if(!found||found.until<Date.now()||!find(found.station)){
+      // Nobody types this many wrong ones, so somebody is trying them out.
+      if(++wrong>=20){codes.clear();wrong=0;}
+      return res.status(403).json({error:'This code is wrong or too old. Get a new one on the Stations page.'});
+    }
+    codes.delete(code);wrong=0;
+    const secret=randomBytes(32).toString('hex');
+    forgetApp(found.station);
+    db.prepare('UPDATE stations SET app=? WHERE id=?').run(hash(secret),found.station);
+    return res.set('Cache-Control','no-store').json({id:found.station,name:find(found.station)!.name,secret});
+  });
+  /** Once a second: the app says how it is, and gets what belongs on its PC. */
+  router.post('/poll',(req,res)=>{
+    const {secret,server,done,version,cs2,obs,restart,problem}=req.body??{};
+    const station=typeof secret==='string'?db.prepare('SELECT * FROM stations WHERE app=?').get(hash(secret)) as Station|undefined:undefined;
+    if(!station)return res.sendStatus(401);
+    if(typeof server!=='string'||!/^http:\/\/[\w.:[\]-]+$/.test(server))return res.sendStatus(400);
+    apps.set(station.id,{at:Date.now(),version:String(version).slice(0,20),cs2:cs2===true,obs:obs===true,restart:restart===true,
+      problem:typeof problem==='string'?problem.slice(0,200):undefined});
+    const job=jobs.get(station.id);
+    if(job&&done?.id===job.id)job.finish(typeof done.error==='string'?done.error:undefined);
+    const next=jobs.get(station.id);
+    const match=station.match_id?db.prepare(`SELECT t1.name||' vs '||t2.name name,m.status FROM matches m JOIN teams t1 ON t1.id=m.team1_id
+      JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?`).get(station.match_id) as {name:string;status:string}|undefined:undefined;
+    return res.set('Cache-Control','no-store').json({name:station.name,match:match?.name??null,live:match?.status==='live',
+      age:arrived.has(station.id)?Date.now()-arrived.get(station.id)!:null,
+      files:{[configName]:gsiConfig(server+'/api/gsi',station.token),...hudConfigs},
+      job:next&&{id:next.id,port:next.port,lines:next.lines}});
+  });
+  return router;
+}
+
 type Tools={config:(req:Request,res:Response,token:string)=>unknown;install:(req:Request,res:Response,token:string)=>unknown;warning:(match:string)=>string|undefined;
   /** What a station gives to these matches may have changed. */
   changed:(...matches:(string|null)[])=>void};
 export function stationsRouter({config,install,warning,changed:tell}:Tools) {
   const router=Router();
+  const appOf=(id:number)=>{
+    const {at:_at,...status}=apps.get(id)??{at:0,version:'',cs2:false,obs:false,restart:false};
+    return {online:online(id),...status};
+  };
   // Readable without a key, so the token never goes out here.
-  const view=({id,name,match_id,waiting,card,rules}:Station)=>({id,name,match_id,waiting:!!waiting,...settings({card,rules}),
-    age:arrived.has(id)?Date.now()-arrived.get(id)!:null,warning:match_id?warning(match_id):undefined});
+  const view=({id,name,match_id,waiting,card,rules,app}:Station)=>({id,name,match_id,waiting:!!waiting,...settings({card,rules}),
+    age:arrived.has(id)?Date.now()-arrived.get(id)!:null,warning:match_id?warning(match_id):undefined,app:app?appOf(id):null});
   const named=(name:unknown)=>typeof name==='string'&&name.trim().length>0&&name.trim().length<=40?name.trim():undefined;
   router.get('/',(_req,res)=>{
     res.set('Cache-Control','no-store').json((db.prepare('SELECT * FROM stations ORDER BY id').all() as Station[]).map(view));
@@ -129,6 +199,22 @@ export function stationsRouter({config,install,warning,changed:tell}:Tools) {
     db.prepare('DELETE FROM stations WHERE id=?').run(Number(req.params.id));
     if(station?.card||station?.rules)tell(station.match_id);
     arrived.delete(Number(req.params.id));
+    forgetApp(Number(req.params.id));
+    return res.sendStatus(204);
+  });
+  /** A code for the app on the PC of this station. An app that is already paired stays until the code is used. */
+  router.post('/:id/pair',(req,res)=>{
+    const station=find(req.params.id);
+    if(!station)return res.sendStatus(404);
+    for(const [old,c] of codes)if(c.station===station.id||c.until<Date.now())codes.delete(old);
+    let code='';
+    for(let i=0;i<6;i++)code+=letters[randomInt(letters.length)];
+    codes.set(code,{station:station.id,until:Date.now()+CODE_TIME});
+    return res.set('Cache-Control','no-store').json({code});
+  });
+  router.delete('/:id/pair',(req,res)=>{
+    db.prepare('UPDATE stations SET app=NULL WHERE id=?').run(Number(req.params.id));
+    forgetApp(Number(req.params.id));
     return res.sendStatus(204);
   });
   router.post('/:id/config',(req,res)=>{

@@ -1,0 +1,10 @@
+const { contextBridge, ipcRenderer } = require('electron')
+contextBridge.exposeInMainWorld('pc', {
+  get: () => ipcRenderer.invoke('pc:get'),
+  choose: mode => ipcRenderer.invoke('pc:choose', mode),
+  pair: (address, code) => ipcRenderer.invoke('pc:pair', address, code),
+  unpair: () => ipcRenderer.invoke('pc:unpair'),
+  copy: what => ipcRenderer.invoke('pc:copy', what),
+  update: () => ipcRenderer.invoke('pc:update'),
+  onChange: show => ipcRenderer.on('pc', (_event, state) => show(state)),
+})

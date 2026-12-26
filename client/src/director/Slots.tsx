@@ -54,7 +54,7 @@ export default function Slots({match,game,disabled,secret}:{match:Match;game:CS2
     }finally{wait(false);}
   }
   return <>
-    <p className={help}>Players keep their key after a side change. Start CS2 on the server PC with <code className="whitespace-nowrap">-netconport {port}</code>.</p>
+    <p className={help}>Players keep their key after a side change. Start CS2 with <code className="whitespace-nowrap">-netconport {port}</code>, on the server PC or on a station PC that is paired with the app.</p>
     <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">{[0,5,1,6,2,7,3,8,4,9].map(i=>
       <label key={i} className="flex min-w-0 items-center gap-2 font-semibold"><span className="w-3 shrink-0">{(i+1)%10}</span>
         <NativeSelect className="min-w-0 flex-1" value={seats[i]} disabled={disabled||busy||!saved} onChange={e=>seat(placeKey(seats,i,e.target.value))}>
