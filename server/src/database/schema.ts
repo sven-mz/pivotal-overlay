@@ -3,8 +3,8 @@ import {initRanking} from './ranking';
 import { initializeCatalog } from './catalog';
 import Database from 'better-sqlite3';
 import path from 'path';
+import { databaseFile as file } from '../paths';
 
-const file = process.env.OVERLAY_DB || path.join(__dirname, '../../data/overlay.db');
 // The folder is not in git, so a fresh copy does not have it.
 if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
 const db = new Database(file);

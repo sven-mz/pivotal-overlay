@@ -5,7 +5,7 @@ import { Band, ConfirmDialog, EmptyBand, PageHeader } from '@/components/admin/p
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { GSI_URL } from '@/config';
+import { desktopServer, GSI_URL } from '@/config';
 import CardLimits from '@/director/CardLimits';
 import { defaults, type Scene } from '@/director/program';
 import RuleForm from '@/director/RuleForm';
@@ -59,6 +59,46 @@ function StationName({ name, onSave }: { name: string; onSave: (name: string, wa
         <p className="text-warning">{renamed ? `Somebody else renamed this station to "${name}".` : 'This name is not saved.'}</p>
         <div className="flex flex-wrap gap-1.5"><Button variant="outline" size="sm" onClick={() => save(name)}>Save my name</Button>
           <Button variant="outline" size="sm" onClick={drop}>Keep the saved name</Button></div></div>}
+    </div>
+  );
+}
+
+/** The app on the PC of the station: a code to pair it, then how that PC is. */
+function StationApp({ station, host, onChanged }: { station: Station; host: string; onChanged: () => void }) {
+  const { showToast } = useToast();
+  const [code, setCode] = useState<string>();
+  const [removing, setRemoving] = useState(false);
+  const app = station.app;
+  /** The code is used up once the app answers. */
+  const paired = !!app?.online;
+  if (paired && code) setCode(undefined);
+  async function pair() {
+    try { setCode((await stationsApi.pair(station.id)).data.code); } catch (error) { showToast(apiError(error, 'Could not get a code.'), 'error'); }
+  }
+  async function unpair() {
+    try { await stationsApi.unpair(station.id); } catch (error) { showToast(apiError(error, 'Could not disconnect the app.'), 'error'); }
+    onChanged();
+  }
+  const state = !app ? '' : !app.online ? 'The app on the station PC is not connected.'
+    : app.problem || (app.restart ? 'CS2 has a new config. Restart CS2 on the station PC.' : `App connected. CS2 ${app.cs2 ? 'runs' : 'is closed'}, OBS ${app.obs ? 'runs' : 'is closed'}.`);
+  const address = host || (isLocal(location.hostname) ? '' : location.hostname);
+  return (
+    <div className="grid gap-1.5 border-t pt-2.5">
+      {app && <p role="status" className={cn('text-muted-foreground', (!app.online || app.problem || app.restart) && 'text-warning')}>{state}</p>}
+      {code && <div role="status" className="grid gap-1">
+        <p>Open the app on the station PC, choose Station and enter:</p>
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
+          <dt className="text-muted-foreground">Address</dt><dd className="font-semibold">{address ? address + ':' + new URL(GSI_URL).port : <span className="font-normal text-warning">Enter the network address of the server PC above first.</span>}</dd>
+          <dt className="text-muted-foreground">Code</dt><dd className="font-display text-xl font-bold tracking-widest">{code}</dd>
+        </dl>
+        <p className="text-[13px] text-muted-foreground">It works once, for ten minutes.{desktopServer && ' Let other PCs connect must be on in the Settings of this app.'}</p></div>}
+      <div className="flex flex-wrap gap-1.5">
+        {!paired && <Button variant="outline" size="sm" onClick={pair}>{code ? 'New code' : app ? 'Pair again' : 'Pair station PC'}</Button>}
+        {app && <Button variant="outline" size="sm" onClick={() => setRemoving(true)}>Disconnect app</Button>}
+      </div>
+      <ConfirmDialog open={removing} onOpenChange={setRemoving} title={'Disconnect the app of ' + station.name + '?'} action="Disconnect app" onConfirm={unpair}>
+        CS2 there keeps its config and goes on sending game data. Number keys can no longer be set, and the app has to be paired again.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -122,6 +162,7 @@ function StationCard({ station, stations, host, offline, onChanged, onDelete }: 
         <InstallConfig size="sm" label={'Install on ' + serverPC} install={(live) => stationsApi.install(station.id, live)} />
         <HudConfigs size="sm" />
       </div>
+      <StationApp station={station} host={host} onChanged={onChanged} />
       <details className="border-t pt-2.5">
         <summary className="font-semibold">Automation rules <span className="font-normal text-muted-foreground">{ruled.length ? ruled.length + ' own' : 'standard'}</span></summary>
         <div className="grid gap-2 pt-2">

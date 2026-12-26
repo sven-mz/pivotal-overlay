@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Settings</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #101114; color: #f4f6fa; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { margin: 0 0 16px; font-size: 21px; }
+  section { padding: 16px 0; border-top: 1px solid #2d323d; }
+  p { margin: 6px 0 0; color: #acb4c1; font-size: 13px; }
+  label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #6ba593; }
+  input[type=number] { width: 100px; padding: 7px 9px; border: 1px solid #4a5160; border-radius: 4px; background: #17191e; color: inherit; font: inherit; }
+  button { padding: 7px 14px; border: 0; border-radius: 4px; background: #2d323d; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { background: #3c4350; }
+  button[type=submit] { background: #6ba593; color: #101114; font-weight: 600; }
+  button:disabled { opacity: .6; }
+  :focus-visible { outline: 2px solid #78e1cc; outline-offset: 2px; }
+  dl { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
+  dt { color: #acb4c1; } dd { margin: 0; overflow-wrap: anywhere; }
+  dl[hidden] { display: none; }
+  .row { display: flex; align-items: center; justify-content: space-between; }
+  footer { display: flex; align-items: center; gap: 10px; padding-top: 16px; border-top: 1px solid #2d323d; }
+  #note { margin: 0; flex: 1; }
+</style>
+</head>
+<body>
+<h1>Settings</h1>
+<form id="form">
+  <section>
+    <label><input type="checkbox" id="network"> Let other PCs connect</label>
+    <p>Needed when OBS, CS2 or the Director runs on another PC. Only use it in a private network. If Windows asks, allow private networks only.</p>
+    <dl id="access" hidden>
+      <dt>Address</dt><dd id="addresses"></dd><button type="button" id="copy-address">Copy</button>
+      <dt>Admin key</dt><dd id="key">Hidden</dd><button type="button" id="copy-key">Copy</button>
+    </dl>
+    <p>Enter the address on the Stations page too. Other PCs ask for the admin key before they can change something.</p>
+  </section>
+  <section>
+    <label>Port <input type="number" id="port" min="1024" max="65535" required></label>
+    <p>Change it only if another program uses it. Copy the OBS links and install the CS2 configs again afterwards.</p>
+  </section>
+  <section class="row">
+    <span>This is the main PC</span><button type="button" id="station">Use as station</button>
+  </section>
+  <section class="row">
+    <span>Version <span id="version"></span></span><button type="button" id="update"></button>
+  </section>
+  <footer><p id="note" role="status"></p><button type="button" id="folder">Open data folder</button><button type="submit" id="save">Save</button></footer>
+</form>
+<script src="settings.js"></script>
+</body>
+</html>

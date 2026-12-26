@@ -635,3 +635,15 @@ test('OBS and CS2 count as ready through the fixed link and through a station',a
   assert.equal(connections({age:900,held:false,outputs:1,warning:'Ignored de_nuke'}).data.note,'Ignored de_nuke');
   assert.equal(connections(undefined),undefined);
 });
+test('global shortcuts leave the keys alone that other programs need',async()=>{
+  const {shortcutOf,globalFrom}=await import('../src/director/keys.ts');
+  const press=(key,code,mods='')=>shortcutOf({key,code,ctrlKey:mods.includes('c'),altKey:mods.includes('a'),shiftKey:mods.includes('s'),metaKey:mods.includes('m')});
+  assert.equal(press('F8','F8'),'F8');
+  assert.equal(press('F8','F8','ca'),'Ctrl+Alt+F8');
+  assert.equal(press('1','Numpad1'),'num1');
+  assert.equal(press('+','NumpadAdd','c'),'Ctrl+numadd');
+  assert.equal(press('z','KeyY','cs'),'Ctrl+Shift+Z');
+  assert.equal(press('!','Digit1','cs'),'Ctrl+Shift+1');
+  for(const p of [['c','KeyC','c'],['@','KeyQ','ca'],['w','KeyW'],['F4','F4','a'],['Enter','NumpadEnter'],['F8','F8','m'],['Home','Home']])assert.equal(press(...p),undefined,p.join());
+  assert.deepEqual([globalFrom(null).on,globalFrom('{"cut":""}').cut,globalFrom('{"cut":""}').clear],['','','Ctrl+Alt+F8']);
+});

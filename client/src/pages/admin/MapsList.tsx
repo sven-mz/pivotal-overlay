@@ -1,3 +1,4 @@
+import { desktopServer } from '@/config';
 import { Link } from 'react-router-dom';
 import type { MapInfo } from '@/types/catalog';
 import MoreMaps from '@/components/admin/MoreMaps';
@@ -34,7 +35,8 @@ export default function MapsList() {
         </TableBody>
       </Table>
       <Pager table={table} />
-      <div className="-my-5"><MoreMaps /></div>
+      {/* Drawing radars changes the source, which an installed app does not have. */}
+      {!desktopServer && <div className="-my-5"><MoreMaps /></div>}
     </>
   );
 }

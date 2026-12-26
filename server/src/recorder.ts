@@ -1,14 +1,17 @@
+import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import {pipeline} from 'node:stream/promises';
 import zlib from 'node:zlib';
+import {recordingsDir} from './paths';
 
 /** Raw game data of a match, packet by packet, to look at real data or play a match again without CS2.
     One gzip file per recording: each line is `{"t":ms since the start,"body":packet without its token}`. */
-export const recordingsDir = process.env.RECORDINGS_DIR || path.join(__dirname, '../data/recordings');
+export {recordingsDir};
 
-/** The match a recording is played in from the Director, and the real match it is a copy of. */
-export const playback:{id:string;source:string|null} = {id:'demo-playback',source:null};
+/** The match a recording is played in from the Director, the real match it is a copy of, and the file while it is needed. */
+export const playback:{id:string;source:string|null;file:string|null} = {id:'demo-playback',source:null,file:null};
 /** The match a recording was made of, from its file name. */
 export const sourceOf = (file:string) => /^(.+)-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.jsonl\.gz$/.exec(file)?.[1];
 
@@ -74,6 +77,32 @@ export function listRecordings() {
     const info = fs.statSync(path.join(recordingsDir,file));
     return {file,size:info.size,modified:info.mtimeMs,recording:[...running.values()].some(r=>r.file===file)};
   }).sort((a,b)=>b.modified-a.modified);
+}
+
+/** The name a file gets here, or undefined if it is no recording. Browsers number a file that was downloaded twice. */
+export function recordingName(name:string) {
+  const file = name.replace(/ ?\(\d+\)(?=\.jsonl\.gz$)/,'');
+  return /^\w[\w .-]{0,200}\.jsonl\.gz$/.test(file) ? file : undefined;
+}
+/** Adds a file from elsewhere. Resolves to why that was not possible, or to nothing. */
+export async function addRecording(file:string,content:NodeJS.ReadableStream):Promise<'exists'|'invalid'|undefined> {
+  const target = path.join(recordingsDir,file), part = path.join(recordingsDir,randomUUID()+'.part');
+  if (fs.existsSync(target)) return 'exists';
+  fs.mkdirSync(recordingsDir,{recursive:true});
+  try {
+    await pipeline(content,fs.createWriteStream(part));
+    let ok = false;
+    try {
+      for await (const p of readRecording(part)) {ok = Number.isFinite(p?.t)&&!!p.body&&typeof p.body==='object';break;}
+    } catch {/* It is not even compressed. */}
+    if (!ok) return 'invalid';
+    if (fs.existsSync(target)) return 'exists';
+    // The list is sorted by time and shows it, so the file keeps the one of its recording.
+    const at = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)\.jsonl\.gz$/.exec(file), time = at&&new Date(`${at[1]}T${at[2]}:${at[3]}:${at[4]}Z`);
+    if (time&&!isNaN(+time)) fs.utimesSync(part,time,time);
+    fs.renameSync(part,target);
+    return undefined;
+  } finally {fs.rmSync(part,{force:true});}
 }
 
 /** Reads a recording back, packet by packet, from a time in ms on. A recording cut off by a crash is read up to where it ends. */

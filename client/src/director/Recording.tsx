@@ -1,3 +1,4 @@
+import {dataPath} from '@/config';
 import {useEffect,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import api,{apiError} from '@/services/api';
@@ -27,7 +28,7 @@ export default function Recording({match,disabled,secret}:{match:string;disabled
     finally{wait(false);}
   }
   return <>
-    <p className={help}>Keeps every change of the game data in a file in server/data/recordings. Play it later as a rehearsal, here or in the Director without a live match.</p>
+    <p className={help}>Keeps every change of the game data in a file in {dataPath('recordings')}. Play it later as a rehearsal, here or in the Director without a live match.</p>
     {state.recording?<p className="text-warning">Recording since {new Date(state.started!).toLocaleTimeString()}, {state.packets} packets, {state.file}</p>
       :state.last&&<p className={help}>Saved {state.last}, {state.packets} packets.</p>}
     <Button variant={state.recording?'destructive':'outline'} disabled={disabled||busy} onClick={toggle}>{state.recording?'Stop recording':'Start recording'}</Button>

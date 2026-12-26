@@ -1,3 +1,4 @@
+import {dataPath} from '@/config';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Link} from 'react-router-dom';
@@ -16,6 +17,7 @@ import type {Match} from '@/types/catalog';
 import type {Profile} from '@/pages/overlay/Camera';
 import {canPlan,later,planOf,ruleFor,sceneNow,stageOf,withScene} from './automation';
 import type {Tab} from './Director';
+import GlobalKeys from './GlobalKeys';
 import {bindingsFrom} from './keys';
 import CardLimits from './CardLimits';
 import Duration from './Duration';
@@ -31,6 +33,7 @@ import SceneBoard from './SceneBoard';
 import Rundown from './Rundown';
 import UpNext from './UpNext';
 import type {MapRow} from './Scenes';
+import {useGlobalKeys} from './useGlobalKeys';
 import {sponsorsOn,type Sponsor} from './sponsors';
 import type {Feed} from './useHealth';
 import type {Output} from './useOutput';
@@ -175,6 +178,20 @@ export default function Desk({match,out,feed,disabled,secret,send,dock,tab,panel
   };
   useEffect(()=>retry(()=>Promise.all([api.get('/matches/'+match.id+'/maps'),api.get('/sponsors',{params:{match:match.id}}),playersApi.forMatch(match.id)]),
     ([m,s,p])=>{setMaps(m.data);logos(s.data);roster(p.data);warn(e=>e===missing?'':e);},()=>warn(missing)),[match.id,revision,game?.map?.name,game?.map?.phase]);
+  function perform(action:string){
+    const direct=action.startsWith('scene:')?action.slice(6) as Scene:undefined;
+    if(disabled)return;
+    if(action==='cut'||action==='fade'&&!layer)take(action);
+    else if(action==='fade')return;
+    else if(action==='next')next();
+    else if(action==='return'||direct&&direct===held){if(held)release();}
+    else if(direct){
+      if(direct==='sponsor'&&!sponsorsOn(sponsors??[],'sponsor').length)return;
+      send({...sceneNow(direct,game,undefined,players,match),transition:ruleFor(program,direct).transition,seconds:direct!=='game'&&hudScenes.includes(direct)?10:0,clear:false});
+    }
+    else if(action==='clear')send({clear:!program.clear});
+  }
+  const everywhere=useGlobalKeys(!dock,perform);
   useEffect(()=>{
     if(!hotkeys||disabled)return;
     const listen=(e:KeyboardEvent)=>{
@@ -182,11 +199,7 @@ export default function Desk({match,out,feed,disabled,secret,send,dock,tab,panel
       const action=Object.keys(bindings).find(k=>bindings[k]===e.key);
       if(!action)return;
       e.preventDefault();
-      if(action==='cut'||action==='fade'&&!layer)take(action);
-      else if(action==='fade')return;
-      else if(action==='next')next();
-      else if(action==='return'){if(held)release();}
-      else send({clear:!program.clear});
+      perform(action);
     };
     window.addEventListener('keydown',listen);return ()=>window.removeEventListener('keydown',listen);
   });
@@ -250,17 +263,18 @@ export default function Desk({match,out,feed,disabled,secret,send,dock,tab,panel
           :(program.cardStation?'From '+program.cardStation+'.':'Standard limits.')+' Saving here changes this match only.'}</p>
         <p className={help}>{ruleFor(program,'playerCard').enabled?'A player who reaches the limit is shown before the economy, in auto mode. Changes count from the next buy time.':'Player card is switched off in the automation rules, so it does not appear.'}</p>
       </Fold>
-      <Fold title="Fixed observer keys"><Slots match={match} game={game} disabled={disabled} secret={secret}/></Fold>
+      <Fold title="Fixed observer keys"><Slots match={match} game={game} station={!!health?.station} disabled={disabled} secret={secret}/></Fold>
       <Fold title="Shortcuts">
         <label className="flex items-center gap-2 font-semibold"><input className="size-4" type="checkbox" checked={hotkeys} onChange={e=>keys(e.target.checked)}/>Use in this window</label>
         {Object.entries(bindings).map(([k,v])=><label className="flex items-center justify-between gap-3" key={k}>{actions[k]??k}<NativeSelect className="w-24" value={v} onChange={e=>{
           bind(k,e.target.value);
         }}>{Array.from({length:12},(_,i)=>'F'+(i+1)).map(f=><option disabled={Object.values(bindings).includes(f)&&v!==f} key={f}>{f}</option>)}</NativeSelect></label>)}
+        {everywhere.here&&<GlobalKeys keys={everywhere} actions={actions}/>}
       </Fold>
       {match.id!==demoMatch&&<Fold title="Recording">{tab==='setup'&&<><Recording match={match.id} disabled={disabled} secret={secret}/>
         {!dock&&<RecordingPicker disabled={disabled} secret={secret}/>}</>}</Fold>}
       <Fold title="Score recovery">
-        <p className={help}>Changes pause incoming scores. Resume only after the game matches the restored score. A reset or restore cannot be undone, so the server first saves a copy in server/data/backups.</p>
+        <p className={help}>Changes pause incoming scores. Resume only after the game matches the restored score. A reset or restore cannot be undone, so the server first saves a copy in {dataPath('backups')}.</p>
         {last?.status==='completed'&&<Button variant="outline" disabled={disabled} onClick={()=>ask('reopen')}>Reopen map</Button>}
         {last&&<><strong>{last.map_display_name}</strong><div className="grid grid-cols-2 gap-2">
           <Field label={match.team1_name}><Input min="0" max="999" type="number" value={a} onChange={e=>score({...own,map:last.id,a:e.target.value})}/></Field>

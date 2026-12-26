@@ -1,0 +1,100 @@
+name: Windows app
+
+# A version tag makes a draft release. Changes to anything in the installer are built and tried out without one.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['**']
+    paths: ['desktop/**', 'client/**', 'server/**', 'huds/**', '.github/workflows/desktop.yml']
+
+# A newer push replaces a build that still runs.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+# Only the release may write. The build runs scripts of many packages.
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '*/package-lock.json'
+      - run: npm ci
+        working-directory: desktop
+      - name: Take the version from the tag
+        if: github.ref_type == 'tag'
+        working-directory: desktop
+        run: npm version $env:GITHUB_REF_NAME.Substring(1) --no-git-tag-version --allow-same-version
+      # Every other build counts up, so two of them can be told apart and an update to a release is possible.
+      # A release therefore needs a new minor version: v0.3.0 after builds that are called 0.2.x.
+      - name: Number the build
+        if: github.ref_type != 'tag'
+        working-directory: desktop
+        run: |
+          $minor = (Get-Content package.json | ConvertFrom-Json).version -replace '\.\d+$'
+          npm version "$minor.$env:GITHUB_RUN_NUMBER" --no-git-tag-version --allow-same-version
+      - run: npm run dist
+        working-directory: desktop
+      - run: node --test desktop/test/obs.test.mjs desktop/test/cs2.test.mjs
+      - name: Get OBS to try out its setup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 31.1.2 --repo obsproject/obs-studio --pattern 'OBS-Studio-*-Windows-x64.zip' --output obs.zip
+          Expand-Archive obs.zip "$env:RUNNER_TEMP\obs"
+          "OBS_FOLDER=$env:RUNNER_TEMP\obs" >> $env:GITHUB_ENV
+      - name: Build an older version to update from
+        working-directory: desktop
+        run: npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=0.0.1' '-c.directories.output=dist/old'
+      - name: Install the older version and update it
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item desktop/dist/old/Pivotal-Overlay-Setup-*.exe) -ArgumentList '/S', "/D=$env:RUNNER_TEMP\pivotal" -Wait
+          node desktop/test/update.mjs "$env:RUNNER_TEMP\pivotal\Pivotal Overlay.exe"
+          $failed = $LASTEXITCODE
+          Get-Content "$env:LOCALAPPDATA\Pivotal Overlay\server.log"
+          exit $failed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: desktop/dist/Pivotal-Overlay-Setup-*.exe
+          if-no-files-found: error
+      # The app reads latest.yml to find out about a new version.
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release
+          path: |
+            desktop/dist/Pivotal-Overlay-Setup-*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name release --dir release
+      # A tag that was made on the website comes with its release.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --verify-tag; fi

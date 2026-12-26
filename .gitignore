@@ -27,3 +27,6 @@ backup/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Files collected for the desktop app, and its installers
+desktop/runtime/

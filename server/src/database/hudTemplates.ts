@@ -2,9 +2,9 @@ import type Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isImage } from './uploads';
+import { hudsDir } from '../paths';
 
-/** One folder per HUD template. The folder name is its slug. */
-export const hudsDir = path.resolve(process.env.HUDS_DIR || path.join(__dirname, '../../../huds'));
+export { hudsDir };
 
 type Value = string|number|boolean;
 type Input = {type:string;name:string;label:string;value:Value;values?:{name:string;label:string}[]};

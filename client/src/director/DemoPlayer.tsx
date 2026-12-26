@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import axios from 'axios';
 import {useNavigate} from 'react-router-dom';
-import {Pause,Play,Square} from 'lucide-react';
+import {Pause,Play,Plus,Square} from 'lucide-react';
 import {ConfirmDialog,Segmented} from '@/components/admin/page';
 import {Button} from '@/components/ui/button';
 import {NativeSelect} from '@/components/ui/native-select';
@@ -42,12 +42,15 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
   /** The running rehearsal that a new one would end. */
   const [ending,ask]=useState<string>();
   const [error,fail]=useState<string>();
+  /** Counts what was added and deleted here, so the list is loaded again. */
+  const [changes,changed]=useState(0);
+  const [adding,add]=useState(false),[deleting,remove]=useState<Recorded>();
   const recording=state?.state,started=!!own&&own===state?.key;
   useEffect(()=>{
     let active=true;
     api.get<Recorded[]>('/recordings').then(({data})=>{if(active)setList(data.filter(r=>!r.recording));},()=>{if(active)fail('The recordings could not be loaded.');});
     return ()=>{active=false;};
-  },[recording]);
+  },[recording,changes]);
   useEffect(()=>{if(started&&recording==='ready')navigate('/director/console/'+demoMatch);},[started,recording,navigate]);
   const invented=!!sample&&!!list&&(file===sampleMap||!list.length);
   const chosen=invented?undefined:list?.find(r=>r.file===file)??list?.[0];
@@ -63,8 +66,25 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
       await look();
       fail(axios.isAxiosError(e)&&e.response?.data?.running?'Somebody else just started a rehearsal.':apiError(e,'Could not play the recording.'));}
   }
+  async function upload(files:File[]){
+    fail(undefined);add(true);
+    const problems:string[]=[];
+    for(const f of files){
+      try{
+        const {data}=await api.put<{file:string}>('/recordings/'+encodeURIComponent(f.name),f,{headers:{...headers(secret).headers,'Content-Type':'application/gzip'}});
+        pick(data.file);begin(undefined);
+      }catch(e){problems.push((files.length>1?f.name+': ':'')+apiError(e,'The recording could not be added.'));}
+    }
+    if(problems.length)fail(problems.join(' '));
+    changed(n=>n+1);add(false);
+  }
+  async function erase({file}:Recorded){
+    fail(undefined);
+    try{await api.delete('/recordings/'+encodeURIComponent(file),headers(secret));pick('');}
+    catch(e){fail(apiError(e,'The recording could not be deleted.'));}
+    changed(n=>n+1);
+  }
   const text=error??(started&&recording==='failed'?state?.error:undefined);
-  if(!sample&&!list?.length)return null;
   return <div className="grid max-w-full gap-2">
     <div className={cn('flex flex-wrap items-center gap-2',sample&&'justify-center')}>
       {!!list?.length&&<NativeSelect aria-label="Recording" className="min-w-0 flex-[1_1_220px]" value={chosen?.file??''} disabled={!list||loading} onChange={e=>{pick(e.target.value);begin(undefined);fail(undefined);}}>
@@ -75,12 +95,19 @@ export function RecordingPicker({disabled,secret,sample}:Access&{sample?:boolean
         <option value="">Teams from match</option>
         {matches.map(m=><option key={m.id} value={m.id}>{matchName(m)}</option>)}
       </NativeSelect>}
-      <Button disabled={disabled||loading||!invented&&(!chosen||!chosen.name&&!match)} onClick={()=>play()}><Play aria-hidden/>{loading?'Loading':!sample?'Play recording':list&&!list.length?'Start with sample map':'Start rehearsal'}</Button>
+      {(sample||!!list?.length)&&<Button disabled={disabled||loading||!invented&&(!chosen||!chosen.name&&!match)} onClick={()=>play()}><Play aria-hidden/>{loading?'Loading':!sample?'Play recording':list&&!list.length?'Start with sample map':'Start rehearsal'}</Button>}
       {recording==='ready'&&!started&&<Button variant="outline" onClick={()=>navigate('/director/console/'+demoMatch)}>Open running rehearsal</Button>}
     </div>
+    <div className={cn('flex flex-wrap items-center gap-2',sample&&'justify-center')}>
+      <Button asChild variant="outline" size="sm" className={cn((disabled||adding)&&'pointer-events-none opacity-50')}><label><Plus aria-hidden/>{adding?'Adding':'Add recordings'}
+        <input type="file" className="sr-only" multiple accept=".gz" disabled={disabled||adding} onChange={e=>{const files=[...e.target.files??[]];e.target.value='';if(files.length)upload(files);}}/></label></Button>
+      {chosen&&<Button variant="destructive" size="sm" disabled={disabled||loading||adding} onClick={()=>remove(chosen)}>Delete recording</Button>}
+    </div>
+    <ConfirmDialog open={!!deleting} onOpenChange={on=>{if(!on)remove(undefined);}} title="Delete this recording?" action="Delete recording" onConfirm={()=>deleting&&erase(deleting)}>
+      {deleting&&`${deleting.name??'Unknown match'}, ${new Date(deleting.modified).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}. It cannot be played any more. The match and its results stay. This cannot be undone.`}</ConfirmDialog>
     <ConfirmDialog open={!!ending} onOpenChange={on=>{if(!on)ask(undefined);}} title="Replace the running rehearsal?" action="Replace rehearsal" onConfirm={()=>play(ending)}>
       {state?.windows?`It is open in ${state.windows===1?'a Director window':state.windows+' Director windows'}. The new one takes its place there too.`:'No Director window has it open now. It ends when the new one starts.'}</ConfirmDialog>
-    {sample&&list&&!list.length&&<p className="text-[13px] leading-[17px] text-muted-foreground">For real data, record a match in its Director, under Setup, Recording.</p>}
+    {sample&&list&&!list.length&&<p className="text-[13px] leading-[17px] text-muted-foreground">For real data, record a match in its Director, under Setup, Recording, or add files that you have already.</p>}
     {text&&<p role="alert" className="text-warning">{text}</p>}
   </div>;
 }

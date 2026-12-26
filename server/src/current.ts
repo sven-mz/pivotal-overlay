@@ -12,6 +12,13 @@ export const ABANDONED=60*60000;
 
 type Known={seen:Map<string,number>;held:Set<string>;programs:Map<string,Program>};
 
+/** The matches that are being played, without abandoned ones. */
+export function onAir({seen,held}:Omit<Known,'programs'>,now=Date.now()) {
+  const rows=db.prepare(`SELECT m.id,a.name||' vs '||b.name name,(SELECT 1000*strftime('%s',max(updated_at)) FROM match_maps WHERE match_id=m.id AND status<>'upcoming') played
+    FROM matches m JOIN teams a ON a.id=m.team1_id JOIN teams b ON b.id=m.team2_id WHERE m.status='live' AND m.id<>?`).all(playback.id) as {id:string;name:string;played:number|null}[];
+  return rows.filter(m=>held.has(m.id)||now-Math.max(seen.get(m.id)??0,m.played??0)<ABANDONED);
+}
+
 /** The match the fixed OBS link shows. `previous` stays as long as possible, so two running matches never alternate. */
 export function pickCurrent(previous:string|null,now:number,{seen,held,programs}:Known):string|null {
   const rows=db.prepare(`SELECT m.id,m.status,json_extract(r.snapshot,'$.received') ended,

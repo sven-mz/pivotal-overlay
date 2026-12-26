@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {TeamLogo} from '@/components/admin/page';
 import {Button} from '@/components/ui/button';
+import {inApp} from '@/config';
 import {useLive} from '@/contexts/LiveContext';
 import {formatMatchDate} from '@/lib/dates';
 import {bestOf,listPath,mapRound} from '@/lib/match';
@@ -20,9 +21,10 @@ export default function Header({match,out,health,obs,onObs,children}:{match?:Mat
   const many=!!match&&live.length>1&&live[index]?.id===match.id;
   // Before a match it is normal that no data has come yet.
   const waiting=data.text==='Waiting'&&match?.status!=='live';
+  const logo=<><img src="/logo.svg" alt="" className="size-6 shrink-0"/><span className="font-display text-xl font-extrabold">Pivotal</span></>;
   return <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b bg-card px-4 py-2 lg:px-5">
-    <Link to={match?listPath(match):'/admin/dashboard'} title="Back to admin" className="-ml-1 flex items-center gap-2.5 rounded-md px-1 py-0.5 hover:bg-secondary">
-      <img src="/logo.svg" alt="" className="size-6 shrink-0"/><span className="font-display text-xl font-extrabold">Pivotal</span><span className="sr-only">, back to admin</span></Link>
+    {inApp?<div className="flex items-center gap-2.5">{logo}</div>:
+      <Link to={match?listPath(match):'/admin/dashboard'} title="Back to admin" className="-ml-1 flex items-center gap-2.5 rounded-md px-1 py-0.5 hover:bg-secondary">{logo}<span className="sr-only">, back to admin</span></Link>}
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
       {match?<h1 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-lg leading-6 font-semibold">
         <TeamLogo url={match.team1_logo_url} size={28}/><span>{match.team1_name}</span>

@@ -4,6 +4,7 @@ import {NativeSelect} from '@/components/ui/native-select';
 import {ConfirmDialog} from '@/components/admin/page';
 import {cn} from '@/lib/utils';
 import {useEffect,useRef,useState} from 'react';
+import {desktopApp} from '@/config';
 import {useStored} from '@/hooks/useStored';
 import {obsLink,savedLogin,saveLogin,type Down,type Login} from './obsLink';
 import {notices,unwatched,watch,type Notice} from './obsWatch';
@@ -34,7 +35,7 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
   const [dropped,loss]=useState(0);
   const [device,source]=useState('');
   const [last,saved]=useState('');
-  const [loading,load]=useState(false);
+  const [loading,load]=useState(false),[finding,find]=useState(false);
 
   const request=(requestType:string,requestData?:Record<string,unknown>)=>link.current?.request(requestType,requestData);
   function follow(next:string){
@@ -102,6 +103,16 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
       }
     }});
   }
+  /** In the app, OBS itself says how to reach it. */
+  async function connectHere(){
+    warn('');find(true);
+    try{
+      const login=await desktopApp!.obsLogin!();
+      if(typeof login==='object')connect({...login,follow:armed},false,true);
+      else warn(login??'OBS could not be reached.');
+    }catch{warn('OBS could not be reached.');}
+    find(false);
+  }
   function disconnect(){
     link.current?.close();link.current=null;
     seeStream(unwatched);seeRecord(unwatched);
@@ -117,6 +128,9 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
   if(!connected) return <>
     <h2 className="mb-2 font-bold">Connect to OBS</h2>
     {error&&<p role="alert" className="mb-2 text-warning">{error}</p>}
+    {desktopApp?.obsLogin&&<div className="mb-4 grid gap-2 border-b pb-4">
+      <Button disabled={!enabled||finding} onClick={connectHere}>Connect to OBS on this PC</Button>
+      <p className="text-[13px] leading-[17px] text-muted-foreground">Takes the password from OBS and saves it unencrypted in this app, so it reconnects after a restart. Disconnect removes it.</p></div>}
     <form onSubmit={e=>{
       e.preventDefault();const d=new FormData(e.currentTarget);
       const login={port:Number(d.get('port')),password:String(d.get('password'))};
@@ -127,7 +141,7 @@ export default function Obs({owner,place,scene,enabled,live:feedLive,onState}:{o
       <label className="grid gap-1 text-[13px] font-semibold">Password<Input name="password" type="password" autoComplete="off"/></label>
       <label className={check}><input className="size-4" type="checkbox" name="remember"/>Reconnect after a restart</label>
       <p className="text-[13px] leading-[17px] text-muted-foreground">Saves the OBS password unencrypted in this browser or dock. Disconnect removes it.</p>
-      <Button disabled={!enabled}>Connect</Button>
+      <Button variant={desktopApp?.obsLogin?'outline':'default'} disabled={!enabled}>{desktopApp?.obsLogin?'Connect by hand':'Connect'}</Button>
       <p className="text-[13px] leading-[17px] text-muted-foreground">OBS must run on this computer with its WebSocket server on.</p>
     </form>
   </>;

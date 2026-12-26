@@ -12,6 +12,7 @@ import { useLive } from '@/contexts/LiveContext';
 import { useClock } from '@/director/automation';
 import { dataStatus, useHealth, type Health } from '@/director/useHealth';
 import { useOutput } from '@/director/useOutput';
+import { AddToObs } from '@/components/admin/app-buttons';
 import { useMatchActions } from '@/hooks/useMatchActions';
 import { useStreams } from '@/hooks/useStreams';
 import { formatMatchDate, upcomingOf } from '@/lib/dates';
@@ -171,7 +172,7 @@ function NextStream({ stream, matches, open, failed, first, setStatus }: { strea
   const rows = [
     ...(stream.start_at ? [] : [<Todos key="start" title="Start time" note="Not set yet"><Button asChild variant="outline" size="sm"><Link to={edit}>Set start</Link></Button></Todos>]),
     ...(matches.length ? [] : [<Todos key="matches" title="Matches" note="None in this stream yet"><Button asChild variant="outline" size="sm"><Link to={edit}>Add matches</Link></Button></Todos>]),
-    ...(first && opener && obs && !obs.ok ? [<Todos key="obs" title="OBS overlay" note={obs.note}><Button variant="outline" size="sm" onClick={() => copyOverlay(opener.id)}>Copy link</Button></Todos>] : []),
+    ...(first && opener && obs && !obs.ok ? [<Todos key="obs" title="OBS overlay" note={obs.note}><AddToObs id={opener.id} size="sm" /><Button variant="outline" size="sm" onClick={() => copyOverlay(opener.id)}>Copy link</Button></Todos>] : []),
     ...(first && opener && data && !data.ok && !health?.held ? [<Todos key="cs2" title="CS2 data" note={data.note}>{health?.station ? <Button asChild variant="outline" size="sm"><Link to="/admin/stations">Open stations</Link></Button>
       : <InstallConfig size="sm" install={(live) => gsiApi.install(opener.id, live)} />}</Todos>] : []),
     ...gaps.map((t) => <Todos key={t.key} title={t.title} note={t.note}><Button asChild variant="outline" size="sm"><Link to={t.to} aria-label={t.action + ', ' + t.title}>{t.action}</Link></Button></Todos>),

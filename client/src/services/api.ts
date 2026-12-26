@@ -1,7 +1,7 @@
 import type { Card, Program } from '@/director/program';
 import type { Replay } from '@/lib/replay';
 import axios from 'axios';
-import { SERVER_URL } from '../config';
+import { desktopServer, SERVER_URL } from '../config';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
 
@@ -33,7 +33,7 @@ export async function adminKeyRequired(): Promise<boolean> {
 }
 api.interceptors.request.use(async config => {
   if (config.method !== 'get' && !config.headers.Authorization && (adminKey || await adminKeyRequired())) {
-    adminKey ||= window.prompt('Enter the admin key from the server console or ADMIN_KEY')?.trim() || '';
+    adminKey ||= window.prompt(desktopServer ? 'Enter the admin key. The app on the server PC shows it under Settings.' : 'Enter the admin key from the server console or ADMIN_KEY')?.trim() || '';
     if (!adminKey) throw new axios.CanceledError('Admin key required');
     rememberAdminKey(adminKey);
     config.headers.Authorization = 'Bearer ' + adminKey;
@@ -161,7 +161,9 @@ export type Station = { id: number; name: string; match_id: string | null; waiti
   /** Limits of the player card in the buy time. Null is the standard. */
   card: Card | null;
   /** Automation rules for every match on the station. */
-  rules: Program['rules'] | null };
+  rules: Program['rules'] | null;
+  /** The app in station mode on its PC. Null when none is paired. */
+  app: { online: boolean; version: string; cs2: boolean; obs: boolean; restart: boolean; problem?: string } | null };
 export const stationsApi = {
   getAll: () => api.get<Station[]>('/stations', { timeout: 4000 }),
   getOne: (id: string) => api.get<Station>('/stations/' + id),
@@ -170,6 +172,9 @@ export const stationsApi = {
   update: (id: number, data: object) => api.patch<Station>(`/stations/${id}`, data),
   /** `match` is the one the page shows on it, `live` whether it says so. */
   delete: (id: number, match: string | null, live: boolean) => api.delete(`/stations/${id}`, { params: { match: match ?? '', live: live || undefined } }),
+  /** A code that pairs the app on the PC of the station. */
+  pair: (id: number) => api.post<{ code: string }>(`/stations/${id}/pair`),
+  unpair: (id: number) => api.delete(`/stations/${id}/pair`),
   config: (id: number, server: string) => api.post<string>(`/stations/${id}/config`, { server }, { responseType: 'text' }),
   install: (id: number, live: boolean) => api.post<{ folder: string }>(`/stations/${id}/install`, { live }),
 };

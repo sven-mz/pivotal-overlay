@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import {installProduction,changeProgram,cardChanged,conflicts,initial,record,recover,forget,since,lineup,playing,release,restore,settle,stageOf,type Place,sponsored,standardCard,type Program} from './production';
-import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,bindCommands,defaultBinds,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
-import {pickCurrent} from './current';
-import {accept,heard,installStations,stationByToken,stationOf,stationSettings,stationsRouter} from './stations';
+import {installObserver,seat,absent,forgetAbsent,serverSeries,type Absent,fixedSlots,saveSlots,safeName,keyCommands,sendConsole,gsiConfig,configName,hudConfigs,findCs2} from './cs2';
+import {onAir,pickCurrent} from './current';
+import {accept,heard,installStations,stationByToken,stationAppRouter,stationConsole,stationForKeys,stationOf,stationSettings,stationsRouter} from './stations';
 import streamsRouter,{installStreams,reportObs} from './streams';
 import fs from 'node:fs';
 import broadcastRouter from './routes/broadcast';
@@ -28,12 +28,14 @@ import matchMapsRouter from './routes/matchMaps';
 import hudsRouter from './routes/huds';
 import { hudsDir, syncHudTemplates } from './database/hudTemplates';
 import { moveUploads, uploadsDir } from './database/uploads';
-import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,playback,sourceOf} from './recorder';
+import { dataDir, desktop, seedHuds } from './paths';
+import {startRecording,stopRecording,recordPacket,status as recordingStatus,listRecordings,addRecording,recordingName,recordingsDir,playback,sourceOf} from './recorder';
 import {playbackRouter} from './playback';
 
 const app = express();
 const PORT = parseInt(process.env.SERVER_PORT || '3000');
-const WS_PORT = parseInt(process.env.WS_PORT || '3001');
+/** An extra port for the client, so links made while it still ran on its own keep working. */
+const CLIENT_PORT = parseInt(process.env.CLIENT_PORT || '') || undefined;
 
 backupAtStart(db);
 // Initialize database
@@ -43,7 +45,8 @@ installObserver();
 installStations();
 installStreams();
 // Only the standard database owns the files in the old folders.
-if (!process.env.OVERLAY_DB) try { moveUploads(db); } catch (e) { console.warn('Uploads could not be moved to images/uploads:', (e as Error).message); }
+if (!process.env.OVERLAY_DB && !dataDir) try { moveUploads(db); } catch (e) { console.warn('Uploads could not be moved to images/uploads:', (e as Error).message); }
+seedHuds();
 for (const {folder,error} of syncHudTemplates(db)) console.warn('HUD template', folder, 'skipped:', error);
 
 // Middleware
@@ -54,14 +57,19 @@ const origins = (process.env.CLIENT_ORIGINS ||
 const keyRequired = !['127.0.0.1','localhost','::1'].includes(host) || process.env.REQUIRE_ADMIN_KEY === 'true';
 const adminKey = process.env.ADMIN_KEY || randomBytes(24).toString('hex');
 if (keyRequired && !process.env.ADMIN_KEY) console.log('Temporary admin key:', adminKey);
+const local = [PORT, CLIENT_PORT].flatMap(port => ['localhost','127.0.0.1'].map(name => `http://${name}:${port}`));
+/** Whether a page may talk to this server. A page of this server on any address is only trusted with a key:
+    without one, a website could point its own name at 127.0.0.1 and pass as such a page. */
+const trusted = ({origin, host: own}: {origin?:string;host?:string}) => !origin || origins.includes(origin) || local.includes(origin) ||
+  (keyRequired && origin === 'http://' + own);
 app.use(cors({ origin: origins }));
 app.get('/api/access', (_req, res) => {res.set('Cache-Control','no-store').json({keyRequired});});
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' ||
-      (req.method === 'POST' && req.path === '/gsi')) return next();
+      (req.method === 'POST' && ['/gsi','/station-app/pair','/station-app/poll'].includes(req.path))) return next();
   if (!keyRequired) {
     // Without a key, browsers must not let other websites change local data.
-    if (req.headers.origin && !origins.includes(req.headers.origin)) return res.sendStatus(403);
+    if (!trusted(req.headers)) return res.sendStatus(403);
     return next();
   }
   if (req.headers.authorization !== 'Bearer ' + adminKey) return res.sendStatus(401);
@@ -80,7 +88,7 @@ app.use('/huds', (_req, res, next) => {
 
 // Refresh overlay metadata after operator changes, without polling every asset.
 app.use('/api',(req,res,next)=>{
-  if(!['GET','HEAD'].includes(req.method) && !/^\/(director|gsi|playback)(\/|$)/.test(req.path)){
+  if(!['GET','HEAD'].includes(req.method) && !/^\/(director|gsi|playback|station-app)(\/|$)/.test(req.path)){
     res.on('finish',()=>{
       if(res.statusCode<300) for(const [client,id] of subscriptions) {
         if(!exists.get(id)) {
@@ -110,7 +118,7 @@ const latest = new Map<string, string>();
 game.players = id => Object.keys(JSON.parse(latest.get(id)||'{}').allplayers||{});
 for (const row of db.prepare('SELECT * FROM results').all() as {match_id:string,snapshot:string}[])
   latest.set(row.match_id,row.snapshot);
-export const wss = new WebSocketServer({ host, port: WS_PORT, maxPayload: 1024 });
+export const wss = new WebSocketServer({ maxPayload: 1024, ...(process.env.WS_PORT ? { host, port: parseInt(process.env.WS_PORT) } : { noServer: true }) });
 const roles = new Map<WebSocket,string>();
 const seen = new Map<string,number>();
 const rejected = new Map<string,string>();
@@ -135,7 +143,7 @@ const exists = db.prepare('SELECT 1 FROM matches WHERE id=?');
 wss.on('connection', (ws, request) => {
   ws.on('error', () => ws.terminate());
   const id = new URLSearchParams(request.url?.split('?')[1]).get('matchId');
-  if (!id || !exists.get(id) || (request.headers.origin && !origins.includes(request.headers.origin))) {
+  if (!id || !exists.get(id) || !trusted(request.headers)) {
     ws.close(1008, 'Invalid match or origin');
     return;
   }
@@ -204,6 +212,28 @@ app.get('/api/recordings',(_req,res)=>res.set('Cache-Control','no-store').json(l
   const name=match&&db.prepare('SELECT t1.name||\' vs \'||t2.name FROM matches m JOIN teams t1 ON t1.id=m.team1_id JOIN teams t2 ON t2.id=m.team2_id WHERE m.id=?').pluck().get(match);
   return {...r,name:name||null};
 })));
+/** The body is the file itself. */
+app.put('/api/recordings/:file',async(req,res)=>{
+  const file=recordingName(req.params.file);
+  if(!file) return res.status(400).json({error:'Choose a recording. Its name ends in .jsonl.gz.'});
+  try{
+    const problem=await addRecording(file,req);
+    if(problem==='exists') return res.status(409).json({error:'This recording is already here.'});
+    if(problem) return res.status(400).json({error:'This file is not a recording of game data.'});
+    return res.status(201).json({file});
+  }catch(error){
+    console.error('Adding a recording',error);
+    return res.headersSent||req.destroyed?undefined:res.status(500).json({error:'The recording could not be saved. Check the free disk space.'});
+  }
+});
+app.delete('/api/recordings/:file',(req,res)=>{
+  const found=listRecordings().find(r=>r.file===req.params.file);
+  if(!found) return res.sendStatus(204);
+  if(found.recording) return res.status(409).json({error:'This recording is still running. Stop it first.'});
+  if(playback.file===found.file) return res.status(409).json({error:'This recording is being played. Stop the rehearsal first.'});
+  try{fs.unlinkSync(path.join(recordingsDir,found.file));return res.sendStatus(204);}
+  catch(error){console.error('Deleting a recording',error);return res.status(500).json({error:'The recording could not be deleted.'});}
+});
 /** Matches whose keys are on their way to CS2. */
 const binding=new Set<string>();
 const byKey=(slots:unknown)=>JSON.stringify(Object.entries(slots??{}).sort(([a],[b])=>a<b?-1:1));
@@ -224,14 +254,15 @@ app.put('/api/director/:id/slots',async(req,res)=>{
     if(!safeName(name)) return res.status(409).json({error:'The name '+name+' cannot be used in the CS2 console. Leave this player out or have the name changed.'});
     names[k]=name;
   }
+  const station=stationForKeys(id,!entries.length);
   // Releasing always frees the HUD, even when CS2 is already closed.
   if(!entries.length) saveSlots(id,{});
   binding.add(id);
-  try{await sendConsole(port,entries.length?[...defaultBinds(),...bindCommands(names)]:defaultBinds());}
-  catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+' on this PC. Nothing was changed.'
+  try{await (station?stationConsole(station,port,names):sendConsole(port,keyCommands(names)));}
+  catch{return res.status(502).json({error:entries.length?'CS2 did not answer. Start it with -netconport '+port+(station?' on the PC of '+station.name+' and keep the app open there':' on this PC')+'. Nothing was changed.'
     :'The HUD shows the normal keys again, but CS2 did not answer. Its number keys may still be changed.'});}
   finally{binding.delete(id);}
-  if(entries.length) saveSlots(id,slots);
+  if(entries.length) saveSlots(id,slots,station?.id,port);
   return res.sendStatus(204);
 });
 // The match behind the fixed OBS link.
@@ -413,7 +444,7 @@ function losesData(file:string, token:string) {
 /** Writes a config into CS2 on the PC that runs this server. */
 function installConfig(req:Request, res:Response, token:string) {
   const folder = findCs2();
-  if (!folder) return res.status(404).json({error:'CS2 was not found on the server PC. Download the config, or set STEAM_PATH in server/.env.'});
+  if (!folder) return res.status(404).json({error:'CS2 was not found on the server PC. Download the config, or set STEAM_PATH in ' + (desktop ? 'a file .env in the data folder, then quit and open the app.' : 'server/.env.')});
   const address = ['0.0.0.0','::','localhost','::1'].includes(host) ? (host === '::1' ? '[::1]' : '127.0.0.1') : host;
   const file = path.join(folder, configName);
   // Scripts send no `live` and are not asked.
@@ -435,6 +466,7 @@ app.get('/api/gsi/hud/:name', (req, res) => {
   const name = req.params.name;
   return Object.keys(hudConfigs).includes(name) ? res.attachment(name).type('text').send(hudConfigs[name]) : res.sendStatus(404);
 });
+app.use('/api/station-app', stationAppRouter(id=>onAir({seen,held}).some(m=>m.id===id)));
 app.use('/api/stations', stationsRouter({config:sendConfig,install:installConfig,warning:id=>rejected.get(id),
   changed:(...ids)=>{for(const id of ids)if(id)publish(id,JSON.stringify({director:outgoing(id),sent:Date.now()}));}}));
 
@@ -533,7 +565,30 @@ app.get('/api/gsi/state/:id', (req, res) => {
 });
 
 app.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', clients: subscriptions.size, hasGameState: latest.size > 0 });
+  res.json({ status: 'ok', instance: process.env.INSTANCE_ID, live: onAir({seen,held}).map(m=>m.name), clients: subscriptions.size, hasGameState: latest.size > 0 });
 });
 
-export const server = app.listen(PORT, host, () => console.log('GSI server listening on', host, PORT, 'WebSocket', WS_PORT));
+// The built client. In development Vite serves it, and an old build must not stand in for it.
+const client = path.join(__dirname, '../../client/dist'), page = path.join(client, 'index.html');
+if (__filename.endsWith('.js') && fs.existsSync(page)) {
+  // The names of these files change with their content.
+  app.use('/assets', express.static(path.join(client, 'assets'), { immutable: true, maxAge: '1y' }), (_req, res) => { res.sendStatus(404); });
+  app.use(express.static(client, { index: false }));
+  app.use((req, res, next) => {
+    if (!['GET','HEAD'].includes(req.method) || /^\/(api|images|huds|health|feed)(\/|$)/.test(req.path) || !req.accepts('html')) return next();
+    // Configs for CS2 need this port, also when the page came through another one.
+    const html = fs.readFileSync(page, 'utf8').replace('<head>', `<head><meta name="server-port" content="${PORT}">${desktop ? '<meta name="desktop-app">' : ''}`);
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  });
+}
+
+function listen(port: number, failed: (error: Error) => void) {
+  const http = app.listen(port, host, (error?: Error) => error ? failed(error) : console.log('Listening on', host, port));
+  http.on('upgrade', (request, socket, head) => {
+    if (request.url?.split('?')[0] !== '/feed') { socket.destroy(); return; }
+    wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
+  });
+  return http;
+}
+export const server = listen(PORT, error => { console.error('The server could not start:', error.message); process.exit(1); });
+if (CLIENT_PORT && CLIENT_PORT !== PORT) listen(CLIENT_PORT, error => console.warn('Old links on port', CLIENT_PORT, 'do not work:', error.message));
