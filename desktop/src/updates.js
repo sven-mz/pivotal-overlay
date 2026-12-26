@@ -38,12 +38,12 @@ export class Updates {
     setInterval(look, HOURS)
   }
 
-  /** Nothing may pop up during a match, so the message waits. The menu shows the update meanwhile. */
+  /** Nothing may pop up during a match, so the message waits. The settings and the menu show the update meanwhile. */
   async tell() {
     const version = this.ready
     if (await this.isLive()) return setTimeout(() => { if (this.ready === version) this.tell() }, 60000)
     if (!Notification.isSupported()) return
-    this.note = new Notification({ title: 'Update ready', body: `Version ${version} can be installed. Click here, or use the File menu later.`, silent: true })
+    this.note = new Notification({ title: 'Update ready', body: `Version ${version} can be installed. Click here, or open Settings later.`, silent: true })
     this.note.on('click', () => this.install())
     this.note.show()
   }

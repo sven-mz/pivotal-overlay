@@ -21,6 +21,7 @@
   dl { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
   dt { color: #acb4c1; } dd { margin: 0; overflow-wrap: anywhere; }
   dl[hidden] { display: none; }
+  .row { display: flex; align-items: center; justify-content: space-between; }
   footer { display: flex; align-items: center; gap: 10px; padding-top: 16px; border-top: 1px solid #2d323d; }
   #note { margin: 0; flex: 1; }
 </style>
@@ -40,6 +41,9 @@
   <section>
     <label>Port <input type="number" id="port" min="1024" max="65535" required></label>
     <p>Change it only if another program uses it. Copy the OBS links and install the CS2 configs again afterwards.</p>
+  </section>
+  <section class="row">
+    <span>Version <span id="version"></span></span><button type="button" id="update"></button>
   </section>
   <footer><p id="note" role="status"></p><button type="button" id="folder">Open data folder</button><button type="submit" id="save">Save</button></footer>
 </form>

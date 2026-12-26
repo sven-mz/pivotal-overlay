@@ -103,7 +103,7 @@ export default function Director({dock=false}:{dock?:boolean}) {
       return true;
     } catch (error) {
       if(isAxiosError(error) && error.response?.status===401) {
-        setKey('');setNotice(desktopServer?'Check the admin key. The app on the server PC shows it under File, Settings.':'Check the server admin key.');
+        setKey('');setNotice(desktopServer?'Check the admin key. The app on the server PC shows it under Settings.':'Check the server admin key.');
       } else if(isAxiosError(error) && error.response?.status===409) setNotice(error.response.data?.error||'Command failed. Check the match and server.');
       else setNotice('Command failed. Check the match and server.');
       return false;

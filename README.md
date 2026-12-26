@@ -37,9 +37,9 @@ The installer contains everything, Node is not needed. Get it from the releases 
 - Closing the window keeps the overlay on. Stop it with **Quit** in the tray icon.
 - If the server stops by accident, it starts again on its own.
 - The Director has a window of its own. While it is only closed, it goes on switching OBS.
-- New versions are downloaded in the background. **File > Restart to update** installs them, but never while a match is live.
-- **File > Settings** opens the app to other PCs, shows the address and the admin key, and changes the port.
-- Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **File > Open data folder** opens. Updates and uninstalling leave it alone.
+- New versions are downloaded in the background. **Settings** in the menu on the left installs them, but never while a match is live.
+- **Settings** also opens the app to other PCs, shows the address and the admin key, and changes the port.
+- Your data is in `%LOCALAPPDATA%\Pivotal Overlay\data`, which **Settings > Open data folder** opens. Updates and uninstalling leave it alone.
 - To take over the data of a project folder, quit the app, then copy the content of `server/data` and the folder `server/images/uploads` into the data folder, and your own HUDs into its `huds` folder.
 - Variables such as `STEAM_PATH` go into a file `.env` in the data folder.
 
@@ -86,7 +86,7 @@ Keep the config file private, it contains a token. The folder is `game/csgo/cfg`
 
 ## Stations on other PCs
 
-In the Windows app, turn on **Let other PCs connect** under **File > Settings**, then go on with step 4.
+In the Windows app, turn on **Let other PCs connect** under **Settings**, then go on with step 4.
 
 With 192.168.1.20 as the address of the server PC:
 

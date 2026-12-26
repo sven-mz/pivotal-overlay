@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, HelpCircle, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react'
+import { ChevronRight, HelpCircle, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -25,6 +25,7 @@ import { useLive } from '@/contexts/LiveContext'
 import { useTheme } from '@/hooks/useTheme'
 import { listPath } from '@/lib/match'
 import { cn } from '@/lib/utils'
+import { inApp, openAppSettings } from '@/config'
 import { findSection, navigation, type NavSection } from './navigation'
 
 export function AppSidebar() {
@@ -110,6 +111,9 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className={cn('gap-1', wide ? 'flex-row items-end' : 'items-center')}>
         <SidebarMenu className="min-w-0 flex-1">
+          {inApp && <SidebarMenuItem>
+            <SidebarMenuButton size="sm" tooltip="Settings" onClick={() => { close(); openAppSettings() }}><Settings /><span>Settings</span></SidebarMenuButton>
+          </SidebarMenuItem>}
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="sm" isActive={pathname === '/admin/help'} tooltip="Help">
               <Link to="/admin/help" onClick={close}><HelpCircle /><span>Help</span></Link>

@@ -3,6 +3,8 @@ let current
 
 async function show() {
   current = await window.settings.get()
+  $('version').textContent = current.version
+  $('update').textContent = current.update
   $('network').checked = current.network
   $('port').value = current.port
   $('access').hidden = !current.network
@@ -16,6 +18,8 @@ async function copy(text) {
 $('copy-address').onclick = () => copy(current.addresses[0])
 $('copy-key').onclick = () => copy(current.key)
 $('folder').onclick = () => window.settings.folder()
+$('update').onclick = () => window.settings.update()
+window.settings.onUpdate(label => { $('update').textContent = label })
 $('form').onsubmit = async event => {
   event.preventDefault()
   $('save').disabled = true

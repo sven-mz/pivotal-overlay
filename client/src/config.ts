@@ -3,6 +3,8 @@ export const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.ori
 export const imageUrl = (url: string) => /^https?:/i.test(url) ? url : SERVER_URL + url;
 /** The desktop app, where the admin and the Director have a window each. */
 export const inApp = navigator.userAgent.includes('Electron/');
+/** Opens the settings window of the app. */
+export const openAppSettings = () => (window as { desktopApp?: { settings: () => void } }).desktopApp?.settings();
 /** Whether the server belongs to the desktop app, also for a browser on another PC. There is no project folder then. */
 export const desktopServer = typeof document !== 'undefined' && !!document.querySelector('meta[name=desktop-app]');
 /** Where something the user creates is found, for texts. */

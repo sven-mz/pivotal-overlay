@@ -81,7 +81,7 @@ const openDirector = page => show('director', page ?? start.director)
 
 function openSettings() {
   if (settingsWin) return settingsWin.focus()
-  settingsWin = new BrowserWindow({ width: 560, height: 620, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
+  settingsWin = new BrowserWindow({ width: 560, height: 680, title: 'Settings', icon, autoHideMenuBar: true, backgroundColor: '#101114',
     webPreferences: { preload: path.join(here, 'settings-preload.cjs'), sandbox: true } })
   settingsWin.on('closed', () => { settingsWin = undefined })
   settingsWin.loadFile(path.join(here, 'settings.html'))
@@ -129,7 +129,7 @@ async function run() {
 
 const updates = new Updates({
   isLive,
-  onChange: menus,
+  onChange: () => { menus(); settingsWin?.webContents.send('update', updates.label) },
   stop: async () => {
     quitting = true
     await server.stop()
@@ -166,8 +166,10 @@ ipcMain.on('go', (event, page) => {
   if (page.startsWith('/director/')) openDirector(page)
   else if (page.startsWith('/admin/')) open(page)
 })
+ipcMain.on('open-settings', event => { if (event.senderFrame && isOwn(event.senderFrame.url)) openSettings() })
 const fromSettings = work => (event, ...args) => { if (event.sender === settingsWin?.webContents) return work(...args) }
-ipcMain.handle('settings:get', fromSettings(() => ({ ...settings, addresses: addresses(), version: app.getVersion() })))
+ipcMain.handle('settings:get', fromSettings(() => ({ ...settings, addresses: addresses(), version: app.getVersion(), update: updates.label })))
+ipcMain.handle('settings:update', fromSettings(() => updates.click()))
 ipcMain.handle('settings:copy', fromSettings(text => clipboard.writeText(String(text))))
 ipcMain.handle('settings:folder', fromSettings(() => shell.openPath(server.data)))
 ipcMain.handle('settings:save', fromSettings(async ({ port, network }) => {
