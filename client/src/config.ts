@@ -3,8 +3,15 @@ export const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.ori
 export const imageUrl = (url: string) => /^https?:/i.test(url) ? url : SERVER_URL + url;
 /** The desktop app, where the admin and the Director have a window each. */
 export const inApp = navigator.userAgent.includes('Electron/');
+/** What the app offers to its pages. */
+export const desktopApp = typeof window === 'undefined' ? undefined : (window as { desktopApp?: {
+  settings: () => void;
+  /** Takes these keys, given as action and key, in place of the ones before. Resolves to the actions whose key was not free. */
+  hotkeys: (keys: [string, string][]) => Promise<string[] | undefined>;
+  onHotkey: (perform: (action: string) => void) => () => void;
+} }).desktopApp;
 /** Opens the settings window of the app. */
-export const openAppSettings = () => (window as { desktopApp?: { settings: () => void } }).desktopApp?.settings();
+export const openAppSettings = () => desktopApp?.settings();
 /** Whether the server belongs to the desktop app, also for a browser on another PC. There is no project folder then. */
 export const desktopServer = typeof document !== 'undefined' && !!document.querySelector('meta[name=desktop-app]');
 /** Where something the user creates is found, for texts. */

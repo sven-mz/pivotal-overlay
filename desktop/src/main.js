@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -81,7 +81,9 @@ function show(name, page) {
       hinted = true
       tray.displayBalloon?.({ icon, title: 'Pivotal Overlay keeps running', content: 'The overlay stays on. To stop it, choose Quit here.' })
     })
-    win.on('closed', () => { windows[name] = undefined })
+    win.on('closed', () => { windows[name] = undefined; if (name === 'director') globalShortcut.unregisterAll() })
+    // A page that goes away cannot give its keys back.
+    if (name === 'director') win.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) globalShortcut.unregisterAll() })
     page ??= start[name]
   }
   const now = pathOf(win)
@@ -242,6 +244,23 @@ ipcMain.on('go', (event, page) => {
   if (!event.senderFrame || !isOwn(event.senderFrame.url) || typeof page !== 'string') return
   if (page.startsWith('/director/')) openDirector(page)
   else if (page.startsWith('/admin/')) open(page)
+})
+/** Keys that reach the Director while another program is in front. Returns the actions whose key was not free. */
+ipcMain.handle('hotkeys', (event, keys) => {
+  const director = windows.director?.webContents
+  if (event.sender !== director || !isOwn(event.senderFrame?.url) || !Array.isArray(keys)) return
+  globalShortcut.unregisterAll()
+  return keys.filter(([action, key]) => {
+    let last = 0
+    try {
+      return !globalShortcut.register(key, () => {
+        // A key that is held down repeats, after up to a second, and must not switch back and forth.
+        const held = Date.now() - last < 1050
+        last = Date.now()
+        if (!held) director.send('hotkey', action)
+      })
+    } catch { return true }
+  }).map(([action]) => action)
 })
 ipcMain.on('open-settings', event => { if (event.senderFrame && isOwn(event.senderFrame.url)) openSettings() })
 const fromSettings = work => (event, ...args) => { if (event.sender === settingsWin?.webContents) return work(...args) }

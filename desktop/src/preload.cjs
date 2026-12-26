@@ -1,6 +1,14 @@
 // The admin and the Director look for the key here, so nobody has to type it in the app.
 const { contextBridge, ipcRenderer } = require('electron')
-contextBridge.exposeInMainWorld('desktopApp', { settings: () => ipcRenderer.send('open-settings') })
+contextBridge.exposeInMainWorld('desktopApp', {
+  settings: () => ipcRenderer.send('open-settings'),
+  hotkeys: keys => ipcRenderer.invoke('hotkeys', keys),
+  onHotkey: perform => {
+    const listen = (_event, action) => perform(action)
+    ipcRenderer.on('hotkey', listen)
+    return () => ipcRenderer.off('hotkey', listen)
+  },
+})
 const { key, address } = ipcRenderer.sendSync('key')
 // The Stations page starts with the address of this PC, which can change. One that was entered there stays.
 const shown = localStorage.getItem('stations.address'), filled = localStorage.getItem('stations.address.app')

@@ -1,7 +1,7 @@
 // Tries out an installed older version on Windows: its windows, the update to the version in dist/, and then a station.
 // node test/update.mjs <installed exe>
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -35,6 +35,19 @@ await director.waitForURL('**/director/console')
 assert.match(admin.url(), /\/admin\//)
 await director.waitForSelector('header')
 assert.equal(await director.locator('a[title="Back to admin"]').count(), 0)
+
+// The shortcuts of the Director reach it while no window of the app is in front.
+const post = async (url, body) => (await fetch('http://127.0.0.1:3000/api' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json()
+for (const name of ['A', 'B']) await post('/teams', { name, short_name: name })
+const match = await post('/matches', { team1_id: 1, team2_id: 2, format: 'BO1' })
+await director.evaluate(() => localStorage.setItem('director.global', '{"on":"1"}'))
+await director.goto('http://127.0.0.1:3000/director/console/' + match.id)
+await director.waitForSelector('button:has-text("Clear graphics"):enabled')
+await until('the shortcut', () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Ctrl+Alt+F8')))
+await app.evaluate(({ BrowserWindow }) => { for (const win of BrowserWindow.getAllWindows()) win.hide() })
+execFileSync('powershell', ['-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^%{F8}')"])
+await director.waitForSelector('button:has-text("Restore graphics")', { state: 'attached' })
+console.log('The shortcut works')
 
 /** Clicks the update entry of the menu and answers every question with the first button. */
 const click = live => app.evaluate(async ({ dialog, Menu }, live) => {
