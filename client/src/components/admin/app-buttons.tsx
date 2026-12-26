@@ -3,9 +3,9 @@ import { Button } from '@/components/ui/button'
 import { desktopApp } from '@/config'
 import { useToast } from '@/contexts/ToastContext'
 
-type Result = { ok: boolean; text: string } | undefined
+export type Result = { ok: boolean; text: string } | undefined
 /** Something that only the desktop app can do, on this PC. The app says how it went. */
-function AppButton({ label, failed, work, size }: { label: string; failed: string; work: () => Promise<Result>; size?: 'sm' }) {
+export function AppButton({ label, failed, work, size }: { label: string; failed: string; work: () => Promise<Result>; size?: 'sm' }) {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(false)
   async function run() {

@@ -104,14 +104,14 @@ const openDirector = page => show('director', page ?? start.director)
 /** The small window that asks what this PC is for, and shows a station how it is. */
 function openPc() {
   if (!pcWin) {
-    pcWin = new BrowserWindow({ width: 520, height: 600, icon, autoHideMenuBar: true, backgroundColor: '#101114',
+    pcWin = new BrowserWindow({ width: 900, height: 720, minWidth: 420, minHeight: 400, icon, autoHideMenuBar: true, backgroundColor: '#101114',
       webPreferences: { preload: path.join(here, 'pc-preload.cjs'), sandbox: true } })
     pcWin.on('closed', () => {
       pcWin = undefined
       // Without an answer there is nothing to keep running.
       if (!settings.mode) app.exit()
     })
-    pcWin.loadFile(path.join(here, 'pc.html'))
+    pcWin.loadURL(appPage({ page: 'pc' }))
   }
   pcWin.show()
   pcWin.focus()
@@ -142,8 +142,8 @@ function choose(mode) {
   return begin()
 }
 
-/** The settings are a page of the client, but the server may not run when they are needed. So the app hands out the built files itself. */
-const SETTINGS = 'pivotal://settings'
+/** The settings and the window about this PC are pages of the client, but the server may not run when they are needed. So the app hands out the built files itself. */
+const appPage = query => 'pivotal://app/app.html?' + new URLSearchParams(query)
 protocol.registerSchemesAsPrivileged([{ scheme: 'pivotal', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 async function clientFile(request) {
   const client = path.join(runtime, 'client/dist'), file = path.join(client, decodeURIComponent(new URL(request.url).pathname))
@@ -166,7 +166,7 @@ async function openSettings() {
     webPreferences: { preload: path.join(here, 'settings-preload.cjs'), sandbox: true } })
   settingsWin.on('closed', () => { settingsWin = undefined })
   const light = await theme() === 'light'
-  settingsWin?.loadURL(SETTINGS + '/settings.html' + (light ? '?theme=light' : ''))
+  settingsWin?.loadURL(appPage({ page: 'settings', ...light && { theme: 'light' } }))
 }
 
 /** The match that is on air, `unknown` if that cannot be told, or undefined. */

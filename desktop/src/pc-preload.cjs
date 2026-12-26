@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld('pc', {
   addToObs: () => ipcRenderer.invoke('pc:obs'),
   startCs2: () => ipcRenderer.invoke('pc:cs2'),
   update: () => ipcRenderer.invoke('pc:update'),
-  onChange: show => ipcRenderer.on('pc', (_event, state) => show(state)),
+  onChange: show => {
+    const listen = (_event, state) => show(state)
+    ipcRenderer.on('pc', listen)
+    return () => ipcRenderer.off('pc', listen)
+  },
 })

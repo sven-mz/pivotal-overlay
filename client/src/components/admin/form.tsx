@@ -16,9 +16,9 @@ import { PageHeader } from './page'
 const blank = (f: HTMLInputElement | HTMLSelectElement) => f.required && !f.value.trim()
 /** Every form: title with a way back, sections, and a save bar that stays in view. `gone` says that the record was deleted meanwhile.
     While it is `loading` nothing can be typed or saved, because that would replace what is not shown yet.
-    A field can explain its limits with `data-error`. */
-export function FormPage({ title, back, onBack, dirty, saving, loading = false, gone, save, onSave, children }: {
-  title: string; back?: string; onBack?: () => void; dirty: boolean; saving: boolean; loading?: boolean; gone?: ReactNode
+    A field can explain its limits with `data-error`. `note` replaces what the bar says about changes. */
+export function FormPage({ title, back, onBack, dirty, saving, loading = false, gone, note, save, onSave, children }: {
+  title: string; back?: string; onBack?: () => void; dirty: boolean; saving: boolean; loading?: boolean; gone?: ReactNode; note?: string
   save: string; onSave: () => unknown; children: ReactNode
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -49,10 +49,10 @@ export function FormPage({ title, back, onBack, dirty, saving, loading = false, 
         <FormUploads.Provider value={count}><FormErrors.Provider value={errors}><fieldset disabled={loading} className="contents">{children}</fieldset></FormErrors.Provider></FormUploads.Provider>
         <div className="sticky bottom-0 z-10 mx-[calc(var(--gutter)*-1)] mt-auto flex flex-wrap items-center gap-2.5 border-t bg-card px-(--gutter) py-3">
           <span role="status" className={cn('mr-auto', bad ? 'text-destructive' : dirty ? 'text-warning' : 'text-muted-foreground')}>
-            {bad ? `Not saved. Check ${bad === 1 ? 'the marked field' : bad + ' fields'}.` : gone ? 'Cannot be saved' : loading ? 'Loading' : saving ? 'Saving' : uploads ? 'Uploading the image' : dirty ? 'Unsaved changes' : 'No changes'}
+            {bad ? `Not saved. Check ${bad === 1 ? 'the marked field' : bad + ' fields'}.` : note ? note : gone ? 'Cannot be saved' : loading ? 'Loading' : saving ? 'Saving' : uploads ? 'Uploading the image' : dirty ? 'Unsaved changes' : 'No changes'}
           </span>
           {back ? <Button asChild variant="outline"><Link to={back} {...(dirty && leaving)}>{dirty ? 'Cancel' : 'Back'}</Link></Button>
-            : <Button type="button" variant="outline" disabled={saving} onClick={onBack}>Cancel</Button>}
+            : onBack && <Button type="button" variant="outline" disabled={saving} onClick={onBack}>Cancel</Button>}
           <Button type="submit" disabled={saving || loading || uploads > 0 || !!gone}>{save}</Button>
         </div>
       </form>
