@@ -1,7 +1,7 @@
 {
   "name": "pivotal-overlay-desktop",
   "productName": "Pivotal Overlay",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Counter-Strike 2 overlay for OBS, with an admin and a Director",
   "author": "Pivotal Overlay",
