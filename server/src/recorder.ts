@@ -26,8 +26,11 @@ export function startRecording(id:string,now=Date.now()) {
   if (running.has(id)) return status(id);
   fs.mkdirSync(recordingsDir,{recursive:true});
   const file = id.replace(/[^\w-]/g,'')+'-'+stamp(now)+'.jsonl.gz';
+  const target = path.join(recordingsDir,file);
+  // The stream creates its file only later, but a running recording has to be listed from the start.
+  try {fs.closeSync(fs.openSync(target,'a'));} catch {/* The stream fails on it too and ends the recording below. */}
   const out = zlib.createGzip();
-  const sink = out.pipe(fs.createWriteStream(path.join(recordingsDir,file)));
+  const sink = out.pipe(fs.createWriteStream(target));
   // The file is complete only once gzip has written its end to the disk.
   const done = new Promise<void>((resolve,reject)=>{sink.on('finish',resolve);sink.on('error',reject);out.on('error',reject);});
   // A full disk ends the recording, never the server.
